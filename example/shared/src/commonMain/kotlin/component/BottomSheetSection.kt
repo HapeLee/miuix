@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -38,7 +39,6 @@ import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.preference.WindowDropdownPreference
 import top.yukonga.miuix.kmp.theme.LocalDismissState
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import top.yukonga.miuix.kmp.window.WindowBottomSheet
 
@@ -208,8 +208,7 @@ private fun BottomSheetContent(
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxWidth()
-            .scrollEndHaptic()
-            .overScrollVertical(),
+            .scrollEndHaptic(),
     ) {
         item {
             SmallTitle(
@@ -237,10 +236,9 @@ private fun BottomSheetContent(
             }
         }
         item {
-            var textFieldValue by remember { mutableStateOf("") }
+            val textFieldState = rememberTextFieldState()
             TextField(
-                value = textFieldValue,
-                onValueChange = { textFieldValue = it },
+                state = textFieldState,
                 label = "TextField",
                 modifier = Modifier.padding(bottom = 12.dp),
             )

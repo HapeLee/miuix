@@ -3,7 +3,7 @@
 
 package component
 
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.CapturedAnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
@@ -64,7 +64,6 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.basic.Search
 import top.yukonga.miuix.kmp.icon.basic.SearchCleanup
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.utils.overScrollVertical
 import utils.SearchStatus
 import utils.rememberAppSafePadding
 
@@ -159,7 +158,7 @@ fun SearchStatus.SearchPager(
                     expandBar(searchStatus, onSearchStatusChange, searchBarTopPadding, capsuleColor)
                 }
             }
-            AnimatedVisibility(
+            CapturedAnimatedVisibility(
                 visible = searchStatus.isExpand() || searchStatus.isAnimatingExpand(),
                 enter = expandHorizontally() + slideInHorizontally(initialOffsetX = { it }),
                 exit = shrinkHorizontally() + slideOutHorizontally(targetOffsetX = { it }),
@@ -193,7 +192,7 @@ fun SearchStatus.SearchPager(
                 )
             }
         }
-        AnimatedVisibility(
+        CapturedAnimatedVisibility(
             visible = searchStatus.isExpand(),
             modifier = Modifier
                 .fillMaxSize()
@@ -209,9 +208,7 @@ fun SearchStatus.SearchPager(
                 SearchStatus.ResultStatus.LOAD -> {}
 
                 SearchStatus.ResultStatus.SHOW -> LazyColumn(
-                    Modifier
-                        .fillMaxSize()
-                        .overScrollVertical(),
+                    Modifier.fillMaxSize(),
                 ) {
                     result()
                 }
@@ -250,7 +247,7 @@ fun SearchBar(
             )
         },
         trailingIcon = {
-            AnimatedVisibility(
+            CapturedAnimatedVisibility(
                 searchStatus.searchText.isNotEmpty(),
                 enter = fadeIn() + scaleIn(),
                 exit = fadeOut() + scaleOut(),

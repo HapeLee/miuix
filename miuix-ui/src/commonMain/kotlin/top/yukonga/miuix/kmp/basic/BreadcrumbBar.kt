@@ -31,7 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
-import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.computedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -124,12 +124,12 @@ fun BreadcrumbBar(
     }
 
     val hasScrollRange by remember(resolvedListState) {
-        derivedStateOf {
+        computedStateOf {
             resolvedListState.canScrollBackward || resolvedListState.canScrollForward
         }
     }
     val reverseScrolling by remember(resolvedListState) {
-        derivedStateOf { resolvedListState.layoutInfo.reverseLayout }
+        computedStateOf { resolvedListState.layoutInfo.reverseLayout }
     }
     val reverseDirection = ScrollableDefaults.reverseDirection(
         layoutDirection = LocalLayoutDirection.current,
@@ -306,18 +306,20 @@ private fun BreadcrumbSeparator(
     color: Color,
 ) {
     val layoutDirection = LocalLayoutDirection.current
+    val flipModifier = if (layoutDirection == LayoutDirection.Rtl) RtlFlipModifier else Modifier
+    val colorFilter = remember(color) { ColorFilter.tint(color) }
     Image(
         modifier = Modifier
             .padding(horizontal = 4.dp)
             .size(width = 10.dp, height = 16.dp)
-            .graphicsLayer {
-                scaleX = if (layoutDirection == LayoutDirection.Rtl) -1f else 1f
-            },
+            .then(flipModifier),
         imageVector = MiuixIcons.Basic.ArrowRight,
         contentDescription = null,
-        colorFilter = ColorFilter.tint(color),
+        colorFilter = colorFilter,
     )
 }
+
+private val RtlFlipModifier = Modifier.graphicsLayer { scaleX = -1f }
 
 object BreadcrumbBarDefaults {
 

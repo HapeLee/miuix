@@ -94,6 +94,7 @@ fun NavTestPage(
                     appState.showTopAppBar,
                     topAppBarScrollBehavior,
                 ),
+                overscrollEffect = null,
                 contentPadding = contentPadding,
             ) {
                 item(key = "nav_continuous") {
@@ -237,6 +238,7 @@ fun NavTestPage(
                 adapter = rememberScrollBarAdapter(lazyListState),
                 modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
                 trackPadding = contentPadding,
+                topAppBarScrollBehavior = topAppBarScrollBehavior.takeIf { appState.showTopAppBar },
             )
         }
     }

@@ -11,14 +11,18 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.computedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -46,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
 import component.GlassBottomSheetDemo
 import component.GlassDemoDefaults
+import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.painterResource
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
@@ -70,28 +75,36 @@ import top.yukonga.miuix.kmp.glass.GlassNavigationItem
 import top.yukonga.miuix.kmp.glass.GlassPopupDefaults
 import top.yukonga.miuix.kmp.glass.GlassPopupItem
 import top.yukonga.miuix.kmp.glass.GlassPopupSizing
+import top.yukonga.miuix.kmp.glass.GlassSearchOverlay
 import top.yukonga.miuix.kmp.glass.GlassSecondaryPopup
 import top.yukonga.miuix.kmp.glass.GlassSegmentedTabRow
 import top.yukonga.miuix.kmp.glass.GlassSegmentedTabRowDefaults
 import top.yukonga.miuix.kmp.glass.GlassTabRow
 import top.yukonga.miuix.kmp.glass.GlassTabRowDefaults
+import top.yukonga.miuix.kmp.glass.GlassTextField
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.glass.GlassTransformPopup
 import top.yukonga.miuix.kmp.glass.glassPopupAnchor
 import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
+import top.yukonga.miuix.kmp.glass.glassSearchBarTransition
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
+import top.yukonga.miuix.kmp.glass.rememberGlassSearchBarAlpha
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.glass.Add
 import top.yukonga.miuix.kmp.icon.glass.ChevronBackward
+import top.yukonga.miuix.kmp.icon.glass.Close
 import top.yukonga.miuix.kmp.icon.glass.Edit
 import top.yukonga.miuix.kmp.icon.glass.HomeOutline
 import top.yukonga.miuix.kmp.icon.glass.ImageOutline
 import top.yukonga.miuix.kmp.icon.glass.Search
 import top.yukonga.miuix.kmp.icon.glass.SettingsOutline
 import top.yukonga.miuix.kmp.layout.CascadingPopupDefaults
+import top.yukonga.miuix.kmp.material.EdgeStroke
 import top.yukonga.miuix.kmp.material.GlassDefaults
+import top.yukonga.miuix.kmp.material.GlassMaterial
 import top.yukonga.miuix.kmp.material.GlassShadows
+import top.yukonga.miuix.kmp.material.GlassStyle
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SliderPreference
@@ -100,9 +113,10 @@ import top.yukonga.miuix.kmp.shared.generated.resources.Res
 import top.yukonga.miuix.kmp.shared.generated.resources.blur_test
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import ui.isInDarkTheme
+import utils.LocalAppPageInsets
+import utils.LocalTopAppBarCenterObstructionStart
 import utils.TopLayer
 import utils.appPageHorizontalInsets
-import utils.appPageSearchInsets
 import utils.appPageTopBarInsets
 import utils.pageContentPadding
 import utils.rememberAppSafePadding
@@ -125,6 +139,9 @@ private const val OVERLAY_BOTTOM_SHEET = 3
 private val LogLevels = listOf("Verbose", "Debug", "Info", "Warn", "Error")
 
 private val SortOrders = listOf("Updated", "Created", "Title")
+private val PrimaryTabTitles = listOf("Sound", "Haptics")
+private val NeutralTabTitles = listOf("Home", "Widget", "Theme", "Paper")
+private val SegmentedTabTitles = listOf("Privacy", "Security")
 
 /**
  * Demonstrates glass components on solid or wallpaper backgrounds.
@@ -134,8 +151,9 @@ private val SortOrders = listOf("Updated", "Created", "Title")
 @Composable
 fun GlassPage(padding: PaddingValues) {
     val navigator = LocalNavigator.current
+    val appState = LocalAppState.current
+    val isWideScreen = LocalIsWideScreen.current
     val horizontalPadding = GlassTopAppBarDefaults.HorizontalPadding
-    val searchModifier = Modifier.appPageSearchInsets()
     val isInDark = isInDarkTheme()
     val safePadding = rememberAppSafePadding()
     val backdrop = rememberLayerBackdrop()
@@ -161,11 +179,9 @@ fun GlassPage(padding: PaddingValues) {
     }
     val scrollBehavior = MiuixScrollBehavior()
     val listState = rememberLazyListState()
-    val collapseRamp = GlassTopAppBarDefaults.collapseRamp(scrollBehavior).value
-    val contentUnderTopBar by remember {
-        derivedStateOf { listState.canScrollBackward }
+    val contentUnderTopBar = remember(listState, scrollBehavior) {
+        computedStateOf { listState.canScrollBackward || scrollBehavior.state.overscrollOffset < -1f }
     }
-    val tabSurfaceAlpha = if (contentUnderTopBar) 1f else 0f
 
     var materialIndex by remember { mutableIntStateOf(0) }
     var strokeIndex by remember { mutableIntStateOf(2) }
@@ -183,6 +199,17 @@ fun GlassPage(padding: PaddingValues) {
     var wallpaper by remember { mutableStateOf(false) }
     val menuAnchor = rememberGlassPopupAnchor()
     var logLevel by remember { mutableIntStateOf(2) }
+    var dialogActive by remember { mutableStateOf(false) }
+    var sheetActive by remember { mutableStateOf(false) }
+    var popupActive by remember { mutableStateOf(false) }
+    LaunchedEffect(overlayIndex) {
+        if (overlayIndex == OVERLAY_POPUP) {
+            popupActive = true
+        } else if (popupActive) {
+            delay(350L)
+            popupActive = false
+        }
+    }
 
     val material = GlassDemoDefaults.material(materialIndex)
     val style = GlassDefaults.style(isInDark)
@@ -198,60 +225,43 @@ fun GlassPage(padding: PaddingValues) {
     var submenu by remember { mutableStateOf(false) }
     var submenuPresent by remember { mutableStateOf(false) }
     var submenuAnchor by remember { mutableStateOf(Rect.Zero) }
+    val latestSubmenuAnchor = remember {
+        object {
+            var rect = Rect.Zero
+        }
+    }
     var menuWidth by remember { mutableStateOf(0.dp) }
     var sortOrder by remember { mutableIntStateOf(0) }
-    val openSearch: () -> Unit = {
-        submenu = false
-        overlayIndex = OVERLAY_NONE
-        searchExpanded = true
+    val openSearch: () -> Unit = remember {
+        {
+            submenu = false
+            overlayIndex = OVERLAY_NONE
+            searchExpanded = true
+        }
     }
+    val onPrimaryTabSelect: (Int) -> Unit = remember { { primaryTab = it } }
+    val onNeutralTabSelect: (Int) -> Unit = remember { { neutralTab = it } }
+    val onJoinedTabSelect: (Int) -> Unit = remember { { joinedTab = it } }
+    val contentUnderTopBarProvider: () -> Boolean = remember(contentUnderTopBar) { { contentUnderTopBar.value } }
     val density = LocalDensity.current
     val arrowTurn = CascadingPopupDefaults.arrowRotation(LocalLayoutDirection.current)
-    val submenuArrow by animateFloatAsState(
+    val submenuArrowState = animateFloatAsState(
         targetValue = if (submenu) arrowTurn else 0f,
         animationSpec = CascadingPopupDefaults.arrowSpring(submenu),
     )
     val tabsInTopBar = tabRowPlacement == TABS_IN_TOP_BAR
+    var previousTabsInTopBar by remember { mutableStateOf(tabsInTopBar) }
+    LaunchedEffect(tabsInTopBar) {
+        if (previousTabsInTopBar == tabsInTopBar) return@LaunchedEffect
+        previousTabsInTopBar = tabsInTopBar
+        listState.scrollToItem(0)
+        scrollBehavior.state.heightOffset = 0f
+        scrollBehavior.state.contentOffset = 0f
+    }
     // List tabs sample the wallpaper to avoid sampling their own recording layer.
     val tabBackdrop = if (tabsInTopBar) backdrop else wallpaperBackdrop
-    val tabRows: @Composable (Modifier) -> Unit = { tabModifier ->
-        Column(modifier = tabModifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            GlassTabRow(
-                tabs = listOf("Sound", "Haptics"),
-                selectedIndex = primaryTab,
-                onSelect = { primaryTab = it },
-                backdrop = tabBackdrop,
-                style = style,
-                alpha = alpha,
-                surfaceAlpha = 1f,
-                stroke = stroke,
-                material = material ?: GlassTabRowDefaults.material(),
-            )
-            GlassTabRow(
-                tabs = listOf("Home", "Widget", "Theme", "Paper"),
-                selectedIndex = neutralTab,
-                onSelect = { neutralTab = it },
-                backdrop = tabBackdrop,
-                style = style,
-                alpha = alpha,
-                surfaceAlpha = if (tabsInTopBar) tabSurfaceAlpha else 1f,
-                stroke = stroke,
-                material = material ?: GlassTabRowDefaults.material(),
-                height = GlassTabRowDefaults.NeutralHeight,
-                colors = GlassTabRowDefaults.neutralColors(),
-            )
-            GlassSegmentedTabRow(
-                tabs = listOf("Privacy", "Security"),
-                selectedIndex = joinedTab,
-                onSelect = { joinedTab = it },
-                backdrop = tabBackdrop,
-                style = style,
-                alpha = alpha,
-                surfaceAlpha = if (tabsInTopBar) tabSurfaceAlpha else 1f,
-                stroke = stroke,
-                material = material ?: GlassSegmentedTabRowDefaults.material(),
-            )
-        }
+    val pageBackdropActive by remember {
+        computedStateOf { overlayIndex != OVERLAY_NONE || dialogActive || sheetActive || popupActive }
     }
 
     GlassPageHost(modifier = Modifier.fillMaxSize()) {
@@ -260,7 +270,7 @@ fun GlassPage(padding: PaddingValues) {
                 .fillMaxSize()
                 .graphicsLayer { this.alpha = searchBarAlpha.value }
                 // Include page bars, excluding overlays and the route scrim.
-                .layerBackdrop(pageBackdrop)
+                .then(if (pageBackdropActive) Modifier.layerBackdrop(pageBackdrop) else Modifier)
                 .then(if (searchExpanded) Modifier.clearAndSetSemantics { } else Modifier),
             bottomBar = {
                 Column(
@@ -329,10 +339,12 @@ fun GlassPage(padding: PaddingValues) {
             topBar = {
                 GlassTopAppBar(
                     title = "Glass Component",
-                    contentModifier = Modifier.glassSearchBarTransition(searchExpanded) { 1f }
+                    contentModifier = Modifier.glassSearchBarTransition(searchExpanded, appState.enableBlur) { 1f }
                         .appPageTopBarInsets(),
+                    expandable = !isWideScreen,
                     defaultWindowInsetsPadding = false,
-                    isContentScrolled = contentUnderTopBar,
+                    isContentScrolled = contentUnderTopBar.value,
+                    centerObstructionStart = LocalTopAppBarCenterObstructionStart.current(),
                     backdrop = backdrop,
                     scrollBehavior = scrollBehavior,
                     progressiveBlur = topAppBarProgressiveBlur,
@@ -372,7 +384,7 @@ fun GlassPage(padding: PaddingValues) {
                                 modifier = Modifier.glassPopupAnchor(
                                     anchor = menuAnchor,
                                     cornerRadius = GlassTopAppBarDefaults.ButtonSize / 2,
-                                    floating = contentUnderTopBar,
+                                    floating = contentUnderTopBar.value,
                                 ),
                             ) {
                                 Icon(
@@ -386,9 +398,22 @@ fun GlassPage(padding: PaddingValues) {
                     },
                     bottomContent = {
                         if (tabsInTopBar) {
-                            tabRows(
-                                Modifier
-                                    .padding(horizontal = horizontalPadding).padding(top = 6.dp, bottom = 12.dp),
+                            GlassPageTabRows(
+                                backdrop = tabBackdrop,
+                                style = style,
+                                alpha = alpha,
+                                stroke = stroke,
+                                material = material,
+                                primaryTab = primaryTab,
+                                onPrimaryTabSelect = onPrimaryTabSelect,
+                                neutralTab = neutralTab,
+                                onNeutralTabSelect = onNeutralTabSelect,
+                                joinedTab = joinedTab,
+                                onJoinedTabSelect = onJoinedTabSelect,
+                                modifier = Modifier
+                                    .padding(horizontal = horizontalPadding)
+                                    .padding(top = 6.dp, bottom = 12.dp),
+                                surfaceActive = contentUnderTopBarProvider,
                             )
                         }
                     },
@@ -401,9 +426,24 @@ fun GlassPage(padding: PaddingValues) {
                 title = "Glass Dialog",
                 summary = "Blurred background with the dialog's own three-layer material.",
                 onDismissRequest = { overlayIndex = OVERLAY_NONE },
+                onDismissFinished = { dialogActive = false },
                 material = material ?: GlassDialogDefaults.material(),
                 stroke = stroke,
             ) {
+                var showNestedDialog by remember { mutableStateOf(false) }
+                val dialogTextState = rememberTextFieldState()
+                GlassTextField(
+                    state = dialogTextState,
+                    label = "Input something...",
+                    useLabelAsPlaceholder = true,
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                )
+                GlassDialogButton(
+                    onClick = { showNestedDialog = true },
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                ) {
+                    Text(text = "Show Another Dialog", style = MiuixTheme.textStyles.button)
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     GlassDialogButton(
                         onClick = { overlayIndex = OVERLAY_NONE },
@@ -419,11 +459,29 @@ fun GlassPage(padding: PaddingValues) {
                         Text(text = "Confirm", style = MiuixTheme.textStyles.button)
                     }
                 }
+                GlassDialog(
+                    show = showNestedDialog,
+                    backdrop = pageBackdrop,
+                    title = "Another Glass Dialog",
+                    summary = "Stacked over the first dialog.",
+                    onDismissRequest = { showNestedDialog = false },
+                    material = material ?: GlassDialogDefaults.material(),
+                    stroke = stroke,
+                ) {
+                    GlassDialogButton(
+                        onClick = { showNestedDialog = false },
+                        modifier = Modifier.fillMaxWidth(),
+                        role = GlassDialogButtonRole.Primary,
+                    ) {
+                        Text(text = "Close", style = MiuixTheme.textStyles.button)
+                    }
+                }
             }
 
             GlassBottomSheetDemo(
                 onDismissRequest = { overlayIndex = OVERLAY_NONE },
                 show = overlayIndex == OVERLAY_BOTTOM_SHEET,
+                onDismissFinished = { sheetActive = false },
                 backdrop = pageBackdrop,
                 material = material ?: GlassBottomSheetDefaults.material(),
                 stroke = stroke,
@@ -433,7 +491,7 @@ fun GlassPage(padding: PaddingValues) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .layerBackdrop(wallpaperBackdrop)
+                        .then(if (!tabsInTopBar) Modifier.layerBackdrop(wallpaperBackdrop) else Modifier)
                         .background(MiuixTheme.colorScheme.surface),
                 ) {
                     if (wallpaper) {
@@ -455,7 +513,20 @@ fun GlassPage(padding: PaddingValues) {
                     if (!tabsInTopBar) {
                         item(key = "glass-tabs-title") { SmallTitle(text = "TabRow") }
                         item(key = "glass-tabs") {
-                            tabRows(Modifier.padding(horizontal = horizontalPadding).padding(bottom = 12.dp))
+                            GlassPageTabRows(
+                                backdrop = tabBackdrop,
+                                style = style,
+                                alpha = alpha,
+                                stroke = stroke,
+                                material = material,
+                                primaryTab = primaryTab,
+                                onPrimaryTabSelect = onPrimaryTabSelect,
+                                neutralTab = neutralTab,
+                                onNeutralTabSelect = onNeutralTabSelect,
+                                joinedTab = joinedTab,
+                                onJoinedTabSelect = onJoinedTabSelect,
+                                modifier = Modifier.padding(horizontal = horizontalPadding).padding(bottom = 12.dp),
+                            )
                         }
                     }
                     item(key = "glass-dropdown-title") { SmallTitle(text = "Dropdown") }
@@ -534,13 +605,17 @@ fun GlassPage(padding: PaddingValues) {
                             )
                             ArrowPreference(
                                 title = "Show Dialog",
+                                holdDownState = overlayIndex == OVERLAY_DIALOG,
                                 onClick = {
+                                    dialogActive = true
                                     overlayIndex = OVERLAY_DIALOG
                                 },
                             )
                             ArrowPreference(
                                 title = "Show BottomSheet",
+                                holdDownState = overlayIndex == OVERLAY_BOTTOM_SHEET,
                                 onClick = {
+                                    sheetActive = true
                                     overlayIndex = OVERLAY_BOTTOM_SHEET
                                 },
                             )
@@ -574,7 +649,11 @@ fun GlassPage(padding: PaddingValues) {
         // Above the floating glass sidebar, which overlays the page in wide layouts.
         TopLayer {
             // Record the primary menu outside the page layer so the secondary samples both.
-            Box(modifier = Modifier.matchParentSize().layerBackdrop(primaryPopupBackdrop)) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .then(if (submenuPresent) Modifier.layerBackdrop(primaryPopupBackdrop) else Modifier),
+            ) {
                 GlassTransformPopup(
                     show = overlayIndex == OVERLAY_POPUP,
                     onDismissRequest = {
@@ -593,7 +672,6 @@ fun GlassPage(padding: PaddingValues) {
                     },
                     stacked = submenu,
                     visuals = popupVisuals,
-                    anchorAlpha = collapseRamp,
                     gap = 0.dp,
                     onMeasured = { menuWidth = with(density) { it.width.toDp() } },
                 ) {
@@ -608,17 +686,18 @@ fun GlassPage(padding: PaddingValues) {
                         text = "Sort by",
                         onClick = {
                             if (overlayIndex == OVERLAY_POPUP) {
+                                submenuAnchor = latestSubmenuAnchor.rect
                                 submenuPresent = true
                                 submenu = true
                             }
                         },
                         modifier = Modifier.onGloballyPositioned {
-                            if (!submenuPresent) submenuAnchor = it.boundsInWindow()
+                            if (!submenuPresent) latestSubmenuAnchor.rect = it.boundsInWindow()
                         },
                         icon = MiuixIcons.Glass.Edit,
                         summary = SortOrders[sortOrder],
                         showArrow = true,
-                        arrowRotation = { submenuArrow * (1f - menuAnchor.secondaryBackProgress) },
+                        arrowRotation = { submenuArrowState.value * (1f - menuAnchor.secondaryBackProgress) },
                     )
                     GlassPopupItem(
                         text = "Settings",
@@ -644,7 +723,7 @@ fun GlassPage(padding: PaddingValues) {
                     icon = MiuixIcons.Glass.Edit,
                     summary = SortOrders[sortOrder],
                     showArrow = true,
-                    arrowRotation = { submenuArrow * (1f - menuAnchor.secondaryBackProgress) },
+                    arrowRotation = { submenuArrowState.value * (1f - menuAnchor.secondaryBackProgress) },
                 )
                 HorizontalDivider(
                     modifier = Modifier.padding(
@@ -665,10 +744,17 @@ fun GlassPage(padding: PaddingValues) {
                 }
             }
         }
+        val pageInsets = LocalAppPageInsets.current
         GlassSearchOverlay(
             expanded = searchExpanded,
             onDismissRequest = { searchExpanded = false },
-            modifier = searchModifier,
+            scrollMaterialThreshold = 0.dp,
+            topInsets = pageInsets.safeInsets.only(WindowInsetsSides.Top),
+            searchTopPadding = pageInsets.searchTop,
+            blurEnabled = appState.enableBlur,
+            horizontalInsetsModifier = Modifier.appPageHorizontalInsets(),
+            searchIcon = MiuixIcons.Glass.Search,
+            closeIcon = MiuixIcons.Glass.Close,
         )
     }
 }
@@ -681,5 +767,61 @@ private fun GlassPageHost(
 ) {
     Scaffold(modifier = modifier, contentWindowInsets = WindowInsets(0)) {
         Box(modifier = Modifier.fillMaxSize(), content = content)
+    }
+}
+
+@Composable
+private fun GlassPageTabRows(
+    backdrop: Backdrop,
+    style: GlassStyle,
+    alpha: Float,
+    stroke: EdgeStroke?,
+    material: GlassMaterial?,
+    primaryTab: Int,
+    onPrimaryTabSelect: (Int) -> Unit,
+    neutralTab: Int,
+    onNeutralTabSelect: (Int) -> Unit,
+    joinedTab: Int,
+    onJoinedTabSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    surfaceActive: () -> Boolean = { false },
+) {
+    val tabSurfaceAlpha = if (surfaceActive()) 1f else 0f
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        GlassTabRow(
+            tabs = PrimaryTabTitles,
+            selectedIndex = primaryTab,
+            onSelect = onPrimaryTabSelect,
+            backdrop = backdrop,
+            style = style,
+            alpha = alpha,
+            surfaceAlpha = tabSurfaceAlpha,
+            stroke = stroke,
+            material = material ?: GlassTabRowDefaults.material(),
+        )
+        GlassTabRow(
+            tabs = NeutralTabTitles,
+            selectedIndex = neutralTab,
+            onSelect = onNeutralTabSelect,
+            backdrop = backdrop,
+            style = style,
+            alpha = alpha,
+            surfaceAlpha = tabSurfaceAlpha,
+            stroke = stroke,
+            material = material ?: GlassTabRowDefaults.material(),
+            height = GlassTabRowDefaults.NeutralHeight,
+            colors = GlassTabRowDefaults.neutralColors(),
+        )
+        GlassSegmentedTabRow(
+            tabs = SegmentedTabTitles,
+            selectedIndex = joinedTab,
+            onSelect = onJoinedTabSelect,
+            backdrop = backdrop,
+            style = style,
+            alpha = alpha,
+            surfaceAlpha = tabSurfaceAlpha,
+            stroke = stroke,
+            material = material ?: GlassSegmentedTabRowDefaults.material(),
+        )
     }
 }

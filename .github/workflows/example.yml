@@ -57,12 +57,13 @@ jobs:
         uses: gradle/actions/setup-gradle@v6
         with:
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
+          gradle-home-cache-cleanup: true
       - name: Cache Kotlin/Native toolchain
         if: runner.os == 'macOS'
         uses: actions/cache@v6
         with:
           path: ~/.konan
-          key: ${{ runner.os }}-konan-${{ hashFiles('gradle/libs.versions.toml') }}
+          key: ${{ runner.os }}-konan-release-cache-${{ hashFiles('gradle/libs.versions.toml') }}
           restore-keys: ${{ runner.os }}-konan-
       - name: Build ${{ matrix.platform }} platform
         run: ${{ matrix.build-command }}
@@ -91,16 +92,17 @@ jobs:
         uses: gradle/actions/setup-gradle@v6
         with:
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
+          gradle-home-cache-cleanup: true
       - name: Cache Kotlin/Native toolchain
         uses: actions/cache@v6
         with:
           path: ~/.konan
-          key: ${{ runner.os }}-konan-${{ hashFiles('gradle/libs.versions.toml') }}
+          key: ${{ runner.os }}-konan-release-cache-${{ hashFiles('gradle/libs.versions.toml') }}
           restore-keys: ${{ runner.os }}-konan-
       - name: Build unsigned iOS IPA
         shell: bash
         run: |
-          ./gradlew :example:shared:generateVersionInfo
+          ./gradlew :example:shared:generateVersionInfo --no-daemon
           xcodebuild archive \
             -project example/ios/iosApp.xcodeproj \
             -scheme 'example [ios]' \
@@ -140,6 +142,7 @@ jobs:
         uses: gradle/actions/setup-gradle@v6
         with:
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
+          gradle-home-cache-cleanup: true
       - name: Decode android signing key
         run: echo ${{ secrets.SIGNING_KEY }} | base64 -d > keystore.jks
       - name: Build android universal platform
@@ -187,6 +190,7 @@ jobs:
         uses: gradle/actions/setup-gradle@v6
         with:
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
+          gradle-home-cache-cleanup: true
       - name: Setup MSVC
         if: runner.os == 'Windows'
         uses: ilammy/msvc-dev-cmd@v1

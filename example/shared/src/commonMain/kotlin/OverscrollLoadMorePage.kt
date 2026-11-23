@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.computedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -60,6 +61,9 @@ fun OverscrollLoadMorePage(
     var loadedPages by rememberSaveable { mutableIntStateOf(0) }
     var loadingMore by remember { mutableStateOf(false) }
     val lazyListState = rememberLazyListState()
+    val contentUnderTopBar by remember(lazyListState) {
+        computedStateOf { lazyListState.canScrollBackward }
+    }
 
     LaunchedEffect(lazyListState) {
         snapshotFlow {
@@ -88,6 +92,7 @@ fun OverscrollLoadMorePage(
                     showTopAppBar = appState.showTopAppBar,
                     isWideScreen = isWideScreen,
                     scrollBehavior = topAppBarScrollBehavior,
+                    isContentScrolled = contentUnderTopBar,
                     color = barColor,
                     navigationIcon = {
                         BackNavigationIcon(
@@ -119,7 +124,7 @@ fun OverscrollLoadMorePage(
                     ),
                 contentPadding = contentPadding,
             ) {
-                item(key = "hint") {
+                item(key = "hint", contentType = "hint") {
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -147,7 +152,8 @@ fun OverscrollLoadMorePage(
                 }
                 items(
                     count = itemCount,
-                    key = { "row_$it" },
+                    key = { it },
+                    contentType = { "row" },
                 ) { i ->
                     val isFirst = i == 0
                     val isLast = i == itemCount - 1 && !loadingMore

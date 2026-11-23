@@ -4,6 +4,7 @@
 package top.yukonga.miuix.kmp.basic
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.CapturedAnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
@@ -30,7 +31,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.computedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -103,10 +104,10 @@ fun SearchBar(
             ) {
                 inputField()
             }
-            AnimatedVisibility(
+            CapturedAnimatedVisibility(
                 visible = expanded,
-                enter = expandHorizontally() + slideInHorizontally(initialOffsetX = { it }),
-                exit = shrinkHorizontally() + slideOutHorizontally(targetOffsetX = { it }),
+                enter = SearchBarEnterTransition,
+                exit = SearchBarExitTransition,
             ) {
                 outsideEndAction?.invoke()
             }
@@ -175,37 +176,7 @@ fun InputField(
     val currentOnExpandedChange by rememberUpdatedState(onExpandedChange)
     val internalInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
     val capsuleShape = CircleShape
-
-    val actualLeadingIcon = leadingIcon ?: {
-        Icon(
-            modifier = Modifier.padding(start = SearchBarDefaults.LeadingIconStartPadding, end = SearchBarDefaults.LeadingIconEndPadding),
-            imageVector = MiuixIcons.Basic.Search,
-            tint = MiuixTheme.colorScheme.onSurfaceContainerHigh,
-            contentDescription = "Search",
-        )
-    }
-
-    val actualTrailingIcon = trailingIcon ?: {
-        AnimatedVisibility(
-            visible = query.isNotEmpty(),
-            enter = fadeIn(),
-            exit = fadeOut(),
-        ) {
-            Box(
-                modifier = Modifier.padding(start = SearchBarDefaults.TrailingIconStartPadding, end = SearchBarDefaults.TrailingIconEndPadding),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                Icon(
-                    modifier = Modifier
-                        .clip(capsuleShape)
-                        .clickable { currentOnQueryChange("") },
-                    imageVector = MiuixIcons.Basic.SearchCleanup,
-                    tint = MiuixTheme.colorScheme.onSurfaceContainerHighest,
-                    contentDescription = "Search Cleanup",
-                )
-            }
-        }
-    }
+    val currentQuery by rememberUpdatedState(query)
 
     val focused = internalInteractionSource.collectIsFocusedAsState().value
     val focusRequester = remember { FocusRequester() }
@@ -213,14 +184,19 @@ fun InputField(
     val textAlpha = remember { Animatable(1f) }
 
     val textColor = LocalContentColor.current
-    val inputTextStyle = MiuixTheme.textStyles.main
-        .copy(fontWeight = FontWeight.Medium)
-        .merge(textStyle)
-        .copy(color = textColor)
+    val baseMainStyle = MiuixTheme.textStyles.main
+    val inputTextStyle = remember(baseMainStyle, textStyle, textColor) {
+        baseMainStyle
+            .copy(fontWeight = FontWeight.Medium)
+            .merge(textStyle)
+            .copy(color = textColor)
+    }
 
-    val cursorBrush = SolidColor(MiuixTheme.colorScheme.primary)
+    val primaryColor = MiuixTheme.colorScheme.primary
+    val cursorBrush = remember(primaryColor) { SolidColor(primaryColor) }
+    val keyboardActions = remember { KeyboardActions(onSearch = { currentOnSearch(currentQuery) }) }
     val labelText by remember(query, expanded, label) {
-        derivedStateOf { if (!(query.isNotEmpty() || expanded)) label else "" }
+        computedStateOf { if (!(query.isNotEmpty() || expanded)) label else "" }
     }
 
     // On API 26-27, focus is incorrectly reassigned after clearFocus(), preventing the
@@ -233,6 +209,7 @@ fun InputField(
         Modifier.pointerInput(Unit) { detectTapGestures { currentOnExpandedChange(true) } }
     }
 
+    @Suppress("DEPRECATION")
     BasicTextField(
         value = query,
         onValueChange = currentOnQueryChange,
@@ -250,8 +227,8 @@ fun InputField(
         singleLine = true,
         textStyle = inputTextStyle,
         cursorBrush = cursorBrush,
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        keyboardActions = KeyboardActions(onSearch = { currentOnSearch(query) }),
+        keyboardOptions = SearchKeyboardOptions,
+        keyboardActions = keyboardActions,
         interactionSource = internalInteractionSource,
         decorationBox = { innerTextField ->
             Box(
@@ -266,7 +243,19 @@ fun InputField(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    actualLeadingIcon()
+                    if (leadingIcon != null) {
+                        leadingIcon()
+                    } else {
+                        Icon(
+                            modifier = Modifier.padding(
+                                start = SearchBarDefaults.LeadingIconStartPadding,
+                                end = SearchBarDefaults.LeadingIconEndPadding,
+                            ),
+                            imageVector = MiuixIcons.Basic.Search,
+                            tint = MiuixTheme.colorScheme.onSurfaceContainerHigh,
+                            contentDescription = "Search",
+                        )
+                    }
                     Box(
                         modifier = Modifier
                             .weight(1f)
@@ -275,7 +264,8 @@ fun InputField(
                     ) {
                         val baseLabelStyle = MiuixTheme.textStyles.main
                         val mergedLabelStyle = remember(baseLabelStyle, textStyle) {
-                            baseLabelStyle.copy(fontSize = SearchBarDefaults.InputFieldFontSize, fontWeight = FontWeight.Medium).merge(textStyle)
+                            baseLabelStyle.copy(fontSize = SearchBarDefaults.InputFieldFontSize, fontWeight = FontWeight.Medium)
+                                .merge(textStyle)
                         }
                         Text(
                             text = labelText,
@@ -286,7 +276,32 @@ fun InputField(
                             innerTextField()
                         }
                     }
-                    actualTrailingIcon()
+                    if (trailingIcon != null) {
+                        trailingIcon()
+                    } else {
+                        CapturedAnimatedVisibility(
+                            visible = query.isNotEmpty(),
+                            enter = SearchCleanupEnterTransition,
+                            exit = SearchCleanupExitTransition,
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(
+                                    start = SearchBarDefaults.TrailingIconStartPadding,
+                                    end = SearchBarDefaults.TrailingIconEndPadding,
+                                ),
+                                contentAlignment = Alignment.CenterStart,
+                            ) {
+                                Icon(
+                                    modifier = Modifier
+                                        .clip(capsuleShape)
+                                        .clickable { currentOnQueryChange("") },
+                                    imageVector = MiuixIcons.Basic.SearchCleanup,
+                                    tint = MiuixTheme.colorScheme.onSurfaceContainerHighest,
+                                    contentDescription = "Search Cleanup",
+                                )
+                            }
+                        }
+                    }
                 }
             }
         },
@@ -333,3 +348,9 @@ object SearchBarDefaults {
     /** The end padding for the default trailing icon. */
     val TrailingIconEndPadding = 16.dp
 }
+
+private val SearchBarEnterTransition = expandHorizontally() + slideInHorizontally(initialOffsetX = { it })
+private val SearchBarExitTransition = shrinkHorizontally() + slideOutHorizontally(targetOffsetX = { it })
+private val SearchCleanupEnterTransition = fadeIn()
+private val SearchCleanupExitTransition = fadeOut()
+private val SearchKeyboardOptions = KeyboardOptions(imeAction = ImeAction.Search)

@@ -12,8 +12,8 @@
 | [GlassTopAppBar](./glasstopappbar) | 可折叠玻璃顶栏 | 页面标题与操作 |
 | [GlassNavigationBar](./glassnavigationbar) | 悬浮玻璃导航栏 | 主要页面切换 |
 | [GlassNavigationRail](./glassnavigationrail) | 折叠后并入导航栏的悬浮玻璃侧边栏 | 宽屏下的页面切换 |
+| [GlassSearchOverlay](./glasssearchoverlay) | 带顶部渐进模糊的全屏液态玻璃搜索浮层 | 页内搜索模式 |
 | [GlassTabRow](./glasstabrow) | 独立胶囊玻璃标签栏 | 内容分类 |
-| [GlassSegmentedTabRow](./glasstabrow#glasssegmentedtabrow) | 相连分段玻璃标签栏 | 互斥视图切换 |
 | [GlassTransformPopup](./glasstransformpopup) | 从按钮变换展开的菜单 | 工具栏更多操作 |
 | [GlassPopup](./glasspopup) | 锚定式玻璃菜单 | 操作选择 |
 | [GlassSecondaryPopup](./glasssecondarypopup) | 一级菜单旁的二级菜单 | 级联菜单 |
@@ -22,6 +22,7 @@
 | [GlassDialog](./glassdialog) | 遮罩之上的玻璃对话框 | 提示与确认 |
 | [GlassDialogButton](./glassdialog#glassdialogbutton) | 共享对话框材质的操作按钮 | 对话框操作 |
 | [GlassBottomSheet](./glassbottomsheet) | 贴底玻璃抽屉 | 补充内容与操作 |
+| [GlassCard](./glasscard) | 用于玻璃表面内容的半透明卡片 | 在抽屉与对话框中分组内容 |
 
 ## 配置
 
