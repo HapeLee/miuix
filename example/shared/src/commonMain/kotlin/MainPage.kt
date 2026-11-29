@@ -48,6 +48,7 @@ import navigation.ComponentDemo
 import navigation.ComponentDemoGroup
 import navigation.Route
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.DropdownEntry
 import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.basic.Icon
@@ -66,15 +67,17 @@ import top.yukonga.miuix.kmp.glass.glassPopupAnchor
 import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.More
-import top.yukonga.miuix.kmp.icon.extended.Tune
-import top.yukonga.miuix.kmp.icon.glass.More
-import top.yukonga.miuix.kmp.icon.glass.Tune
+import top.yukonga.miuix.kmp.icon.symbol.More
+import top.yukonga.miuix.kmp.icon.symbol.Tune
 import top.yukonga.miuix.kmp.interfaces.ExperimentalScrollBarApi
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.menu.OverlayIconCascadingDropdownMenu
 import top.yukonga.miuix.kmp.menu.OverlayIconDropdownMenu
+import top.yukonga.miuix.kmp.nav.transition.NavTransitionCorners
+import top.yukonga.miuix.kmp.nav.transition.navTransitionSource
 import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import utils.AdaptiveTopAppBar
 import utils.BlurredBar
@@ -82,6 +85,8 @@ import utils.TopLayer
 import utils.pageContentPadding
 import utils.pageScrollModifiers
 import utils.rememberBlurBackdrop
+
+private val DemoGroups by lazy { ComponentDemo.entries.groupBy { it.group } }
 
 @Composable
 fun MainPage(
@@ -92,7 +97,6 @@ fun MainPage(
     val isWideScreen = LocalIsWideScreen.current
     val navigator = LocalNavigator.current
     val runtimeShaderSupported = isRuntimeShaderSupported()
-    val demoGroups = remember { ComponentDemo.entries.groupBy { it.group } }
     val menuState = rememberMainPageMenuState()
     val backdrop = rememberBlurBackdrop()
     val pageBackdrop = rememberBlurBackdrop()
@@ -138,7 +142,7 @@ fun MainPage(
                     overscrollEffect = null,
                     contentPadding = contentPadding,
                 ) {
-                    demoGroups.forEach { (group, demos) ->
+                    DemoGroups.forEach { (group, demos) ->
                         if (!group.requiresRuntimeShader || runtimeShaderSupported) {
                             if (group != ComponentDemoGroup.Ui) {
                                 item(key = group.title, contentType = "section_title") {
@@ -171,17 +175,32 @@ fun MainPage(
                                             CardItem("PullToRefresh") {
                                                 ArrowPreference(
                                                     title = "PullToRefresh",
+                                                    modifier = Modifier.navTransitionSource(
+                                                        Route.PullToRefresh,
+                                                        containerColor = MiuixTheme.colorScheme.surfaceContainer,
+                                                        corners = NavTransitionCorners(CardDefaults.CornerRadius, CardDefaults.CornerRadius, 0.dp, 0.dp),
+                                                        sourceKey = "pullToRefresh",
+                                                    ),
                                                     onClick = { navigator.push(Route.PullToRefresh) },
                                                 )
                                             },
                                         )
                                     }
-                                    demos.forEach { demo ->
+                                    demos.forEachIndexed { index, demo ->
+                                        val top = if (index == 0 && group != ComponentDemoGroup.Ui) CardDefaults.CornerRadius else 0.dp
+                                        val bottom = if (index == demos.lastIndex) CardDefaults.CornerRadius else 0.dp
                                         add(
                                             CardItem(demo.name) {
+                                                val destination = Route.Component(demo)
                                                 ArrowPreference(
                                                     title = demo.title,
-                                                    onClick = { navigator.push(Route.Component(demo)) },
+                                                    modifier = Modifier.navTransitionSource(
+                                                        destination,
+                                                        containerColor = MiuixTheme.colorScheme.surfaceContainer,
+                                                        corners = NavTransitionCorners(top, top, bottom, bottom),
+                                                        sourceKey = demo.name,
+                                                    ),
+                                                    onClick = { navigator.push(destination) },
                                                 )
                                             },
                                         )
@@ -195,6 +214,7 @@ fun MainPage(
                         Card(modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp)) {
                             ArrowPreference(
                                 title = "Glass Component",
+                                modifier = Modifier.navTransitionSource(Route.Glass, containerColor = MiuixTheme.colorScheme.surfaceContainer, sourceKey = "glass"),
                                 onClick = { navigator.push(Route.Glass) },
                             )
                         }
@@ -262,7 +282,7 @@ private fun MainPageTopBarActions(
                 ),
             ) {
                 Icon(
-                    imageVector = MiuixIcons.Glass.Tune,
+                    imageVector = MiuixIcons.Symbol.Tune.toImageVector(),
                     contentDescription = "Tune",
                     modifier = Modifier.size(28.dp).glassPopupAnchorContent(menuState.optionsAnchor),
                 )
@@ -274,7 +294,7 @@ private fun MainPageTopBarActions(
                 collapseOnSelection = menuState.cascadingCollapseOnSelection,
             ) {
                 Icon(
-                    imageVector = MiuixIcons.Tune,
+                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Tune),
                     contentDescription = "Tune",
                     modifier = Modifier.size(24.dp),
                 )
@@ -293,7 +313,7 @@ private fun MainPageTopBarActions(
                 ),
             ) {
                 Icon(
-                    imageVector = MiuixIcons.Glass.More,
+                    imageVector = MiuixIcons.Symbol.More.toImageVector(),
                     contentDescription = "More",
                     modifier = Modifier.size(28.dp).glassPopupAnchorContent(menuState.moreAnchor),
                 )
@@ -305,7 +325,7 @@ private fun MainPageTopBarActions(
                 collapseOnSelection = false,
             ) {
                 Icon(
-                    imageVector = MiuixIcons.More,
+                    painter = rememberSymbolPainter(MiuixIcons.Symbol.More),
                     contentDescription = "More",
                     modifier = Modifier.size(24.dp),
                 )
@@ -325,7 +345,7 @@ private fun BoxScope.MainPageGlassMenus(
         show = menuState.showOptionsMenu,
         onDismissRequest = { menuState.showOptionsMenu = false },
         anchor = menuState.optionsAnchor,
-        anchorContent = { Icon(MiuixIcons.Glass.Tune, contentDescription = null, modifier = Modifier.size(28.dp)) },
+        anchorContent = { Icon(MiuixIcons.Symbol.Tune.toImageVector(), contentDescription = null, modifier = Modifier.size(28.dp)) },
         entries = cascadingEntries,
         backdrop = pageBackdrop,
         collapseOnSelection = menuState.cascadingCollapseOnSelection,
@@ -334,7 +354,7 @@ private fun BoxScope.MainPageGlassMenus(
         show = menuState.showMoreMenu,
         onDismissRequest = { menuState.showMoreMenu = false },
         anchor = menuState.moreAnchor,
-        anchorContent = { Icon(MiuixIcons.Glass.More, contentDescription = null, modifier = Modifier.size(28.dp)) },
+        anchorContent = { Icon(MiuixIcons.Symbol.More.toImageVector(), contentDescription = null, modifier = Modifier.size(28.dp)) },
         entries = moreItems,
         backdrop = pageBackdrop,
         collapseOnSelection = false,

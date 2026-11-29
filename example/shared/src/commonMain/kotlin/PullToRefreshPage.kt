@@ -5,6 +5,7 @@
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -50,13 +51,14 @@ import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassBottomSheet
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Refresh
-import top.yukonga.miuix.kmp.icon.glass.Refresh
+import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.interfaces.ExperimentalScrollBarApi
 import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
 import top.yukonga.miuix.kmp.preference.SliderPreference
 import top.yukonga.miuix.kmp.preference.WindowDropdownPreference
 import top.yukonga.miuix.kmp.squircle.squircleClip
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
 import utils.AdaptiveTopAppBar
@@ -119,7 +121,7 @@ fun PullToRefreshPage(
                             if (appState.topAppBarStyle == 1) {
                                 GlassIconButton(onClick = { isRefreshing = true }) {
                                     Icon(
-                                        imageVector = MiuixIcons.Glass.Refresh,
+                                        imageVector = MiuixIcons.Symbol.Refresh.toImageVector(),
                                         contentDescription = "Refresh",
                                         modifier = Modifier.size(28.dp),
                                         tint = MiuixTheme.colorScheme.onBackground,
@@ -130,7 +132,7 @@ fun PullToRefreshPage(
                                     onClick = { isRefreshing = true },
                                 ) {
                                     Icon(
-                                        imageVector = MiuixIcons.Refresh,
+                                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Refresh),
                                         contentDescription = "Refresh",
                                         modifier = Modifier.size(24.dp),
                                         tint = MiuixTheme.colorScheme.onBackground,
@@ -248,37 +250,39 @@ fun PullToRefreshPage(
             show = showSettings,
             backdrop = pageBackdrop,
             onDismissRequest = { showSettings = false },
-        ) {
-            Card(
-                insideMargin = PaddingValues(),
-                colors = CardDefaults.defaultColors(
-                    color = MiuixTheme.colorScheme.secondaryContainer,
-                ),
-            ) {
-                SliderPreference(
-                    title = "Refresh Threshold",
-                    summary = if (thresholdValue == 0f) {
-                        "Any pull triggers refresh."
-                    } else {
-                        "Pull ${(thresholdValue * 100).toInt()}% of the drag range to refresh."
-                    },
-                    value = thresholdValue,
-                    onValueChange = { thresholdValue = it },
-                    valueRange = 0f..1f,
-                    steps = 99,
-                    showKeyPoints = true,
-                    keyPoints = ThresholdKeyPoints,
+        ) { innerPadding ->
+            Column(modifier = Modifier.padding(innerPadding)) {
+                Card(
+                    insideMargin = PaddingValues(),
+                    colors = CardDefaults.defaultColors(
+                        color = MiuixTheme.colorScheme.secondaryContainer,
+                    ),
+                ) {
+                    SliderPreference(
+                        title = "Refresh Threshold",
+                        summary = if (thresholdValue == 0f) {
+                            "Any pull triggers refresh."
+                        } else {
+                            "Pull ${(thresholdValue * 100).toInt()}% of the drag range to refresh."
+                        },
+                        value = thresholdValue,
+                        onValueChange = { thresholdValue = it },
+                        valueRange = 0f..1f,
+                        steps = 99,
+                        showKeyPoints = true,
+                        keyPoints = ThresholdKeyPoints,
+                    )
+                }
+                // The window-owned sheet excludes page/sidebar padding; overlapping safe areas use max.
+                Spacer(
+                    Modifier.padding(
+                        bottom = 12.dp + maxOf(
+                            WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+                            WindowInsets.captionBar.asPaddingValues().calculateBottomPadding(),
+                        ),
+                    ),
                 )
             }
-            // The window-owned sheet excludes page/sidebar padding; overlapping safe areas use max.
-            Spacer(
-                Modifier.padding(
-                    bottom = 12.dp + maxOf(
-                        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
-                        WindowInsets.captionBar.asPaddingValues().calculateBottomPadding(),
-                    ),
-                ),
-            )
         }
     }
 }

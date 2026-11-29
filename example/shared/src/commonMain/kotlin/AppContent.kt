@@ -70,7 +70,6 @@ import androidx.compose.ui.unit.dp
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
-import component.liquid.IosLiquidGlassNavigationBar
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -115,17 +114,17 @@ import top.yukonga.miuix.kmp.glass.GlassNavigationRailDefaults
 import top.yukonga.miuix.kmp.glass.GlassNavigationRailState
 import top.yukonga.miuix.kmp.glass.rememberGlassNavigationRailState
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Delete
-import top.yukonga.miuix.kmp.icon.extended.Edit
-import top.yukonga.miuix.kmp.icon.extended.Link
-import top.yukonga.miuix.kmp.icon.extended.More
-import top.yukonga.miuix.kmp.icon.glass.DoodlePen
-import top.yukonga.miuix.kmp.icon.glass.EditSubtitle
-import top.yukonga.miuix.kmp.icon.glass.Hd
-import top.yukonga.miuix.kmp.icon.glass.HomeOutline
-import top.yukonga.miuix.kmp.icon.glass.ImageOutline
-import top.yukonga.miuix.kmp.icon.glass.SettingsOutline
-import top.yukonga.miuix.kmp.icon.glass.Theme
+import top.yukonga.miuix.kmp.icon.symbol.AppSettings
+import top.yukonga.miuix.kmp.icon.symbol.Book
+import top.yukonga.miuix.kmp.icon.symbol.Custom
+import top.yukonga.miuix.kmp.icon.symbol.DecorationMaintenance
+import top.yukonga.miuix.kmp.icon.symbol.Delete
+import top.yukonga.miuix.kmp.icon.symbol.Edit
+import top.yukonga.miuix.kmp.icon.symbol.HomeScreen
+import top.yukonga.miuix.kmp.icon.symbol.Link
+import top.yukonga.miuix.kmp.icon.symbol.More
+import top.yukonga.miuix.kmp.icon.symbol.Photos
+import top.yukonga.miuix.kmp.icon.symbol.Wallpaper
 import top.yukonga.miuix.kmp.material.EdgeStroke
 import top.yukonga.miuix.kmp.material.EdgeStrokes
 import top.yukonga.miuix.kmp.material.edgeStroke
@@ -142,6 +141,8 @@ import top.yukonga.miuix.kmp.nav.transition.NavSwipeDirection
 import top.yukonga.miuix.kmp.nav.transition.NavTransition
 import top.yukonga.miuix.kmp.nav.transition.NavTransitions
 import top.yukonga.miuix.kmp.nav.transition.navGraphicsTransition
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.PagerGestureNestedScrollConnection
 import top.yukonga.miuix.kmp.utils.PagerInterceptionMode
@@ -156,6 +157,7 @@ import utils.LocalTopAppBarTitleAlpha
 import utils.LocalTopLayer
 import utils.TopLayerHost
 import utils.TopLayerState
+import utils.isInMultiWindowMode
 import utils.rememberAppPageInsets
 import utils.rememberBlurBackdrop
 import utils.shouldExpandNavigationRail
@@ -210,11 +212,11 @@ fun AppContent(
 
     val navigationItems = remember {
         listOf(
-            NavigationItem(UIConstants.PAGE_TITLES[0], MiuixIcons.Glass.HomeOutline),
-            NavigationItem(UIConstants.PAGE_TITLES[1], MiuixIcons.Glass.ImageOutline),
-            NavigationItem(UIConstants.PAGE_TITLES[2], MiuixIcons.Glass.Theme),
-            NavigationItem(UIConstants.PAGE_TITLES[3], MiuixIcons.Glass.EditSubtitle),
-            NavigationItem(UIConstants.PAGE_TITLES[4], MiuixIcons.Glass.SettingsOutline),
+            NavigationItem(UIConstants.PAGE_TITLES[0], MiuixIcons.Symbol.HomeScreen.toImageVector()),
+            NavigationItem(UIConstants.PAGE_TITLES[1], MiuixIcons.Symbol.Photos.toImageVector()),
+            NavigationItem(UIConstants.PAGE_TITLES[2], MiuixIcons.Symbol.DecorationMaintenance.toImageVector()),
+            NavigationItem(UIConstants.PAGE_TITLES[3], MiuixIcons.Symbol.Book.toImageVector()),
+            NavigationItem(UIConstants.PAGE_TITLES[4], MiuixIcons.Symbol.AppSettings.toImageVector()),
         )
     }
 
@@ -280,8 +282,8 @@ fun AppContent(
         LocalTopAppBarCenterObstructionStart provides topAppBarCenterObstructionStart,
         LocalAppPageInsets provides pageInsets,
     ) {
-        // Match platform screen corners; split panes have no outer corner.
-        val navCornerRadius = if (isWideScreen) 0.dp else rememberNavSystemCornerRadius()
+        // Match platform screen corners; multi-window has no outer screen corner.
+        val navCornerRadius = if (isInMultiWindowMode()) 0.dp else rememberNavSystemCornerRadius()
         val isCrossActivityStyle = appState.navTransitionStyle == 1
         val backdropColor = MiuixTheme.colorScheme.surface
         val isDarkTheme = isInDarkTheme()
@@ -327,6 +329,7 @@ fun AppContent(
         }
         val navTransition = when {
             suppressNavTransition -> InstantNavTransition
+            appState.navTransitionStyle == 2 -> NavTransitions.Expansion
             isCrossActivityStyle -> CrossActivityTransition
             else -> NavTransitions.MiuixDefault
         }
@@ -470,10 +473,13 @@ private fun AppNavHost(
             LicensePage(padding = padding)
         }
         entry<Route.Navigation>(swipeDismiss = swipeBackDirection) { route ->
-            val index = backStack.filterIsInstance<Route.Navigation>().indexOf(route) + 1
+            val index = remember(route) {
+                backStack.filter { it is Route.Navigation || it is Route.ExpansionDetail }.indexOf(route) + 1
+            }
             NavTestPage(
                 index = index,
                 padding = padding,
+                route = route,
             )
         }
         entry<Route.MultiScaffold>(swipeDismiss = swipeBackDirection) {
@@ -481,6 +487,12 @@ private fun AppNavHost(
         }
         entry<Route.NestedNav>(swipeDismiss = swipeBackDirection) {
             NestedNavTestPage(padding = padding)
+        }
+        entry<Route.ExpansionDetail>(transition = NavTransitions.Expansion, swipeDismiss = swipeBackDirection) { route ->
+            val index = remember(route) {
+                backStack.filter { it is Route.Navigation || it is Route.ExpansionDetail }.indexOf(route) + 1
+            }
+            NavTestPage(index = index, padding = padding, route = route)
         }
         entry<Route.OverscrollLoadMore>(swipeDismiss = swipeBackDirection) {
             OverscrollLoadMorePage(padding = padding)
@@ -560,8 +572,8 @@ private fun PersistentGlassNavigationRail(
     }
     val secondaryItems = remember {
         listOf(
-            GlassNavigationItem(icon = MiuixIcons.Glass.DoodlePen, label = "Preferences"),
-            GlassNavigationItem(icon = MiuixIcons.Glass.Hd, label = "Glass"),
+            GlassNavigationItem(icon = MiuixIcons.Symbol.Custom.toImageVector(), label = "Preferences"),
+            GlassNavigationItem(icon = MiuixIcons.Symbol.Wallpaper.toImageVector(), label = "Glass"),
         )
     }
     val selectedIndex = when (currentRoute) {
@@ -808,17 +820,6 @@ private fun NavigationBar(
                         )
                     }
 
-                    2 -> {
-                        IosLiquidGlassNavigationBar(
-                            items = navigationItems,
-                            selectedIndex = page,
-                            onItemClick = { mainPagerState.animateToPage(it) },
-                            backdrop = if (blurActive) backdrop else null,
-                            isBlurActive = blurActive,
-                            badge = { navigationItemBadge(it, appState.showNavigationBarBadge) },
-                        )
-                    }
-
                     else -> {
                         FloatingNavigationBar(
                             modifier = if (blurActive) {
@@ -877,7 +878,7 @@ private fun FloatingActionButton(
                 backdrop = backdrop,
             ) {
                 Icon(
-                    imageVector = MiuixIcons.Link,
+                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Link),
                     tint = MiuixTheme.colorScheme.onPrimary,
                     contentDescription = "GitHub",
                 )
@@ -889,7 +890,7 @@ private fun FloatingActionButton(
                 },
             ) {
                 Icon(
-                    imageVector = MiuixIcons.Link,
+                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Link),
                     tint = MiuixTheme.colorScheme.onPrimary,
                     contentDescription = "GitHub",
                 )
@@ -922,21 +923,21 @@ private fun FloatingToolbar(
                 val content = @Composable {
                     IconButton(onClick = { /* Action 1 */ }) {
                         Icon(
-                            MiuixIcons.Edit,
+                            painter = rememberSymbolPainter(MiuixIcons.Symbol.Edit),
                             contentDescription = "Edit",
                             tint = iconTint,
                         )
                     }
                     IconButton(onClick = { /* Action 2 */ }) {
                         Icon(
-                            MiuixIcons.Delete,
+                            painter = rememberSymbolPainter(MiuixIcons.Symbol.Delete),
                             contentDescription = "Delete",
                             tint = iconTint,
                         )
                     }
                     IconButton(onClick = { /* Action 3 */ }) {
                         Icon(
-                            MiuixIcons.More,
+                            painter = rememberSymbolPainter(MiuixIcons.Symbol.More),
                             contentDescription = "More",
                             tint = iconTint,
                         )

@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -59,10 +60,11 @@ import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.InputField
+import top.yukonga.miuix.kmp.basic.SearchClearButton
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.basic.Search
-import top.yukonga.miuix.kmp.icon.basic.SearchCleanup
+import top.yukonga.miuix.kmp.icon.symbol.Search
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import utils.SearchStatus
 import utils.rememberAppSafePadding
@@ -207,10 +209,19 @@ fun SearchStatus.SearchPager(
 
                 SearchStatus.ResultStatus.LOAD -> {}
 
-                SearchStatus.ResultStatus.SHOW -> LazyColumn(
-                    Modifier.fillMaxSize(),
-                ) {
-                    result()
+                SearchStatus.ResultStatus.SHOW -> {
+                    val resultListState = rememberLazyListState()
+                    LaunchedEffect(searchStatus.searchText) {
+                        if (resultListState.firstVisibleItemIndex != 0 || resultListState.firstVisibleItemScrollOffset != 0) {
+                            resultListState.scrollToItem(0)
+                        }
+                    }
+                    LazyColumn(
+                        state = resultListState,
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        result()
+                    }
                 }
             }
         }
@@ -238,7 +249,7 @@ fun SearchBar(
         label = searchStatus.label,
         leadingIcon = {
             Icon(
-                imageVector = MiuixIcons.Basic.Search,
+                painter = rememberSymbolPainter(MiuixIcons.Symbol.Search, defaultSize = 20.dp),
                 contentDescription = "back",
                 modifier = Modifier
                     .size(44.dp)
@@ -252,18 +263,12 @@ fun SearchBar(
                 enter = fadeIn() + scaleIn(),
                 exit = fadeOut() + scaleOut(),
             ) {
-                Icon(
-                    imageVector = MiuixIcons.Basic.SearchCleanup,
-                    tint = MiuixTheme.colorScheme.onSurface,
-                    contentDescription = "Clean",
+                SearchClearButton(
+                    onClick = onClearSearch,
                     modifier = Modifier
                         .size(44.dp)
-                        .padding(start = 8.dp, end = 16.dp)
-                        .clickable(
-                            interactionSource = null,
-                            indication = null,
-                            onClick = onClearSearch,
-                        ),
+                        .padding(start = 8.dp, end = 16.dp),
+                    contentDescription = "Clean",
                 )
             }
         },
@@ -304,7 +309,7 @@ fun SearchBarFake(
         label = label,
         leadingIcon = {
             Icon(
-                imageVector = MiuixIcons.Basic.Search,
+                painter = rememberSymbolPainter(MiuixIcons.Symbol.Search, defaultSize = 20.dp),
                 contentDescription = "Search",
                 modifier = Modifier
                     .size(44.dp)

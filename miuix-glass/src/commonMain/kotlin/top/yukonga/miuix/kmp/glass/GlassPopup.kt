@@ -36,13 +36,14 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.basic.ArrowRight
-import top.yukonga.miuix.kmp.icon.basic.Check
+import top.yukonga.miuix.kmp.icon.symbol.Next
+import top.yukonga.miuix.kmp.icon.symbol.Ok
 import top.yukonga.miuix.kmp.layout.CascadingPopupDefaults
 import top.yukonga.miuix.kmp.material.EdgeStroke
 import top.yukonga.miuix.kmp.material.GlassDefaults
@@ -53,6 +54,8 @@ import top.yukonga.miuix.kmp.material.GlassShadow
 import top.yukonga.miuix.kmp.material.GlassShadows
 import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.material.GlassStyle
+import top.yukonga.miuix.kmp.symbol.SymbolWeights
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.MiuixIndication
 
@@ -105,10 +108,10 @@ object GlassPopupDefaults {
     val DividerThickness: Dp = 0.5.dp
 
     /** Selected item checkmark size. */
-    val ItemTickSize: Dp = 24.dp
+    val ItemTickSize: Dp = 16.dp
 
     /** Submenu chevron size. */
-    val ItemArrowSize: Dp = 16.dp
+    val ItemArrowSize: Dp = 32.dp
 
     /** Horizontal inset of the pressed item background. */
     val ItemPressInset: Dp = 7.dp
@@ -198,6 +201,7 @@ object GlassPopupDefaults {
  * @param cornerRadius Expanded panel corner radius.
  * @param secondary Whether to use [GlassSecondaryPopup] geometry. Use that component directly
  *   to share the primary popup's appearance through `materialAnchor`.
+ * @param horizontalAlignment Horizontal alignment of the popup relative to [anchorBounds].
  * @param contentPadding Padding around the items.
  * @param content Menu items.
  */
@@ -212,6 +216,7 @@ fun BoxScope.GlassPopup(
     visuals: GlassPopupVisuals = GlassPopupDefaults.visuals(),
     cornerRadius: Dp = GlassPopupDefaults.CornerRadius,
     secondary: Boolean = false,
+    horizontalAlignment: Alignment.Horizontal = Alignment.End,
     contentPadding: PaddingValues = PaddingValues(vertical = GlassPopupDefaults.ContentPaddingVertical),
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -269,8 +274,8 @@ fun BoxScope.GlassPopup(
         panelLayer = {},
         overlay = {},
         frame = { end, windowBounds ->
-            val settled = placeGlassPopup(anchorBounds, end, sizing.safeMargin.toPx(), windowBounds, layoutDirection)
-            directionFrame(settled, end, progress.value, startRadius, cornerRadius, layoutDirection)
+            val settled = placeGlassPopup(anchorBounds, end, sizing.safeMargin.toPx(), windowBounds, layoutDirection, horizontalAlignment)
+            directionFrame(anchorBounds, settled, end, progress.value, startRadius, cornerRadius, layoutDirection, horizontalAlignment)
         },
         contentLayer = { _, _ ->
             val t = progress.value.coerceAtLeast(0f)
@@ -288,13 +293,15 @@ fun BoxScope.GlassPopup(
 }
 
 /** Interpolates the panel bounds while keeping two edges fixed. */
-private fun directionFrame(
+internal fun directionFrame(
+    anchor: Rect,
     placement: GlassPopupPlacement,
     end: Size,
     progress: Float,
     startRadius: Dp,
     endRadius: Dp,
-    layoutDirection: androidx.compose.ui.unit.LayoutDirection,
+    layoutDirection: LayoutDirection,
+    horizontalAlignment: Alignment.Horizontal = Alignment.End,
 ): GlassPopupFrame {
     // Keep the spring's overshoot so the silhouette and rows rebound together.
     val t = progress.coerceAtLeast(0f)
@@ -302,12 +309,16 @@ private fun directionFrame(
     val endRatio = if (end.width > 0f) end.height / end.width else 1f
     val ratio = GlassMotion.POPUP_START_RATIO + (endRatio - GlassMotion.POPUP_START_RATIO) * t
     val height = width * ratio
-    val left = if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Ltr) {
-        placement.rect.right - width
-    } else {
-        placement.rect.left
+    val left = alignPopupLeft(placement.rect.left, placement.rect.right, width, layoutDirection, horizontalAlignment)
+    val pivotY = when {
+        end.height > 0f && anchor.top > placement.rect.top && anchor.bottom < placement.rect.bottom ->
+            ((anchor.center.y - placement.rect.top) / end.height).coerceIn(0f, 1f)
+
+        placement.alignTop -> 0f
+
+        else -> 1f
     }
-    val top = if (placement.alignTop) placement.rect.top else placement.rect.bottom - height
+    val top = placement.rect.top + (end.height - height) * pivotY
     return GlassPopupFrame(
         rect = Rect(left, top, left + width, top + height),
         cornerRadius = startRadius + (endRadius - startRadius) * t,
@@ -412,7 +423,7 @@ fun GlassPopupItem(
             }
         }
         Icon(
-            imageVector = MiuixIcons.Basic.Check,
+            painter = rememberSymbolPainter(MiuixIcons.Symbol.Ok, weight = SymbolWeights.Max),
             contentDescription = null,
             modifier = Modifier
                 .padding(start = GlassPopupDefaults.ItemIconGap)
@@ -421,11 +432,11 @@ fun GlassPopupItem(
         )
         if (showArrow) {
             Icon(
-                imageVector = MiuixIcons.Basic.ArrowRight,
+                painter = rememberSymbolPainter(MiuixIcons.Symbol.Next),
                 contentDescription = null,
                 modifier = Modifier
                     .padding(start = GlassPopupDefaults.ItemIconGap)
-                    .size(GlassPopupDefaults.ItemArrowSize)
+                    .size(width = GlassPopupDefaults.ItemTickSize, height = GlassPopupDefaults.ItemArrowSize)
                     .graphicsLayer { rotationZ = arrowRotation() },
                 tint = summaryColor,
             )

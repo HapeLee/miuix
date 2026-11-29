@@ -80,6 +80,7 @@ import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.SearchClearButton
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.BlendColorEntry
@@ -89,8 +90,8 @@ import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.progressiveTextureBlur
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.basic.Close
-import top.yukonga.miuix.kmp.icon.basic.Search
+import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.material.EdgeStroke
 import top.yukonga.miuix.kmp.material.GlassDefaults
 import top.yukonga.miuix.kmp.material.GlassMaterial
@@ -99,6 +100,7 @@ import top.yukonga.miuix.kmp.material.GlassShadows
 import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.material.GlassStyle
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.PI
 import kotlin.math.abs
@@ -166,8 +168,8 @@ fun GlassSearchOverlay(
     material: GlassMaterial = GlassSearchOverlayDefaults.material(),
     stroke: EdgeStroke? = GlassSearchOverlayDefaults.stroke(),
     shadow: GlassShadow? = GlassSearchOverlayDefaults.shadow(),
-    searchIcon: ImageVector = MiuixIcons.Basic.Search,
-    closeIcon: ImageVector = MiuixIcons.Basic.Close,
+    searchIcon: ImageVector = DefaultGlassSearchIcon,
+    closeIcon: ImageVector = DefaultGlassCloseIcon,
     content: @Composable ColumnScope.(String) -> Unit = {},
 ) = GlassSearchOverlay(
     expanded = expanded,
@@ -213,8 +215,8 @@ fun GlassSearchOverlay(
     material: GlassMaterial = GlassSearchOverlayDefaults.material(),
     stroke: EdgeStroke? = GlassSearchOverlayDefaults.stroke(),
     shadow: GlassShadow? = GlassSearchOverlayDefaults.shadow(),
-    searchIcon: ImageVector = MiuixIcons.Basic.Search,
-    closeIcon: ImageVector = MiuixIcons.Basic.Close,
+    searchIcon: ImageVector = DefaultGlassSearchIcon,
+    closeIcon: ImageVector = DefaultGlassCloseIcon,
     content: @Composable ColumnScope.(String) -> Unit = {},
 ) {
     val transition = updateTransition(expanded, label = "glassSearch")
@@ -231,7 +233,9 @@ fun GlassSearchOverlay(
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     val direction = LocalLayoutDirection.current
-    val active = expanded || transition.currentState || transition.isRunning
+    val active by remember(expanded, progress) {
+        computedStateOf { expanded || progress.value > 1f / 255f }
+    }
     LaunchedEffect(expanded) {
         queryState.clearText()
         if (expanded) {
@@ -442,20 +446,13 @@ fun GlassSearchOverlay(
                                     field()
                                 }
                                 if (queryState.text.isNotEmpty()) {
-                                    IconButton(
+                                    SearchClearButton(
                                         onClick = {
                                             queryState.clearText()
                                             focusRequester.requestFocus()
                                         },
                                         modifier = Modifier.size(24.dp),
-                                    ) {
-                                        Icon(
-                                            closeIcon,
-                                            contentDescription = "Clear",
-                                            modifier = Modifier.size(16.dp * (7f / 6f)),
-                                            tint = mutedColor,
-                                        )
-                                    }
+                                    )
                                 }
                             }
                         }
@@ -625,4 +622,12 @@ fun Modifier.glassSearchBarTransition(expanded: Boolean, blurEnabled: Boolean = 
         }
     }
     return this.then(modifierToApply)
+}
+
+private val DefaultGlassSearchIcon: ImageVector by lazy {
+    MiuixIcons.Symbol.Search.toImageVector(defaultSize = 20.dp)
+}
+
+private val DefaultGlassCloseIcon: ImageVector by lazy {
+    MiuixIcons.Symbol.Close1.toImageVector()
 }

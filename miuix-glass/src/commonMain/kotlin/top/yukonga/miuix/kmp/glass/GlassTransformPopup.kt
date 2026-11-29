@@ -3,6 +3,7 @@
 
 package top.yukonga.miuix.kmp.glass
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.updateTransition
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
@@ -21,13 +23,18 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.LayerOutsets
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -49,9 +56,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastRoundToInt
 import androidx.compose.ui.util.lerp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.material.EdgeStroke
 import top.yukonga.miuix.kmp.material.GlassMaterial
+import top.yukonga.miuix.kmp.material.GlassShadow
 import top.yukonga.miuix.kmp.material.GlassStyle
 
 /**
@@ -160,6 +171,64 @@ class GlassPopupAnchor {
     internal val dropdownValueAlpha: Float
         get() = (dropdownBackProgressState?.value ?: dropdownRetainedValueAlpha).coerceIn(0f, 1f)
 
+    internal val reboundBounds = Animatable(0f)
+    internal val reboundCenter = Animatable(0f)
+    internal var reboundScaleXFactor: Float by mutableFloatStateOf(0f)
+    internal var reboundScaleYFactor: Float by mutableFloatStateOf(0f)
+    internal var reboundOffsetX: Float by mutableFloatStateOf(0f)
+    internal var reboundOffsetY: Float by mutableFloatStateOf(0f)
+    internal var coroutineScope: CoroutineScope? = null
+
+    internal fun startCloseRebound(
+        boundsValue: Float,
+        boundsVelocity: Float,
+        centerValue: Float,
+        centerVelocity: Float,
+        scaleXFactor: Float,
+        scaleYFactor: Float,
+        offsetX: Float,
+        offsetY: Float,
+    ) {
+        val hasBoundsRebound = (boundsValue < 0f || boundsVelocity < 0f) && (scaleXFactor > 0f || scaleYFactor > 0f)
+        val hasCenterRebound = (centerValue < 0f || centerVelocity < 0f) && (offsetX != 0f || offsetY != 0f)
+        if (!hasBoundsRebound && !hasCenterRebound) return
+        reboundScaleXFactor = scaleXFactor
+        reboundScaleYFactor = scaleYFactor
+        reboundOffsetX = offsetX
+        reboundOffsetY = offsetY
+        val scope = coroutineScope ?: return
+        if (hasBoundsRebound) {
+            scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                reboundBounds.snapTo(boundsValue)
+                reboundBounds.animateTo(
+                    targetValue = 0f,
+                    animationSpec = GlassMotion.transformBounds(false),
+                    initialVelocity = boundsVelocity,
+                )
+            }
+        }
+        if (hasCenterRebound) {
+            scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                reboundCenter.snapTo(centerValue)
+                reboundCenter.animateTo(
+                    targetValue = 0f,
+                    animationSpec = GlassMotion.transformCenter(false),
+                    initialVelocity = centerVelocity,
+                )
+            }
+        }
+    }
+
+    internal fun cancelCloseRebound() {
+        val scope = coroutineScope ?: return
+        if (reboundBounds.isRunning || reboundBounds.value != 0f) {
+            scope.launch(start = CoroutineStart.UNDISPATCHED) { reboundBounds.snapTo(0f) }
+        }
+        if (reboundCenter.isRunning || reboundCenter.value != 0f) {
+            scope.launch(start = CoroutineStart.UNDISPATCHED) { reboundCenter.snapTo(0f) }
+        }
+    }
+
     internal fun updateContainerCoordinates(coordinates: LayoutCoordinates) {
         containerCoordinates = coordinates
         cachedContainerBounds = null
@@ -216,6 +285,7 @@ internal data class GlassAnchorSurface(
     val underlayMaterial: GlassMaterial?,
     val stroke: EdgeStroke?,
     val fill: Color,
+    val shadow: GlassShadow?,
 )
 
 /** Marks the button's modifier so its renderer can publish the actual surface to this anchor. */
@@ -272,7 +342,16 @@ internal class GlassPopupAnchorNode(
         val placeable = measurable.measure(constraints)
         return layout(placeable.width, placeable.height) {
             placeable.placeWithLayer(0, 0) {
-                alpha = if (anchor.contentHidden) 0f else 1f
+                val hidden = anchor.contentHidden
+                alpha = if (hidden) 0f else 1f
+                if (!hidden) {
+                    val boundsVal = anchor.reboundBounds.value
+                    val centerVal = anchor.reboundCenter.value
+                    scaleX = (1f + anchor.reboundScaleXFactor * boundsVal).coerceAtLeast(0.5f)
+                    scaleY = (1f + anchor.reboundScaleYFactor * boundsVal).coerceAtLeast(0.5f)
+                    translationX = anchor.reboundOffsetX * centerVal
+                    translationY = anchor.reboundOffsetY * centerVal
+                }
             }
         }
     }
@@ -410,7 +489,11 @@ private class GlassPopupAnchorValueNode(
         val placeable = measurable.measure(constraints)
         return layout(placeable.width, placeable.height) {
             placeable.placeWithLayer(0, 0) {
-                alpha = maxOf(anchor.valueAlphaState?.value ?: 1f, anchor.dropdownValueAlpha)
+                val currentAlpha = maxOf(anchor.valueAlphaState?.value ?: 1f, anchor.dropdownValueAlpha)
+                alpha = currentAlpha
+                val blurRadius = AnchorValueBlurRadius.toPx() * (1f - currentAlpha).coerceIn(0f, 1f)
+                renderEffect = if (blurRadius > 0.1f) BlurEffect(blurRadius, blurRadius, TileMode.Decal) else null
+                outsets = if (currentAlpha < 1f) AnchorValueLayerOutsets else LayerOutsets.Zero
             }
         }
     }
@@ -421,11 +504,15 @@ private class GlassPopupAnchorValueNode(
     }
 }
 
+private val AnchorValueBlurRadius = 4.dp
+private val AnchorValueLayerOutsets = LayerOutsets(left = 12.dp, top = 16.dp, right = 12.dp, bottom = 16.dp)
+
 /**
  * Remembers a [GlassPopupAnchor] and its value fade, which must continue after the popup exits.
  */
 @Composable
 fun rememberGlassPopupAnchor(): GlassPopupAnchor {
+    val scope = rememberCoroutineScope()
     val anchor = remember { GlassPopupAnchor() }
     val alpha = animateFloatAsState(
         targetValue = if (anchor.contentHidden) 0f else 1f,
@@ -433,6 +520,7 @@ fun rememberGlassPopupAnchor(): GlassPopupAnchor {
         label = "glassPopupAnchorValue",
     )
     // Publishing the State itself keeps the caller out of the fade's recomposition scope.
+    SideEffect { anchor.coroutineScope = scope }
     SideEffect { anchor.valueAlphaState = alpha }
     return anchor
 }
@@ -505,6 +593,7 @@ internal fun Modifier.glassPopupAnchorValue(anchor: GlassPopupAnchor, trackBound
  * @param stacked Whether a secondary menu is open. Scales down this panel and applies [maskColor].
  * @param maskColor Overlay color while [stacked].
  * @param sizing Panel size limits and window margin.
+ * @param horizontalAlignment Horizontal alignment of the expanded panel relative to [anchor].
  * @param visuals Expanded panel appearance, blended from a [GlassIconButton] anchor's surface.
  * @param anchorAlpha Background opacity for anchors without a shared button surface.
  * @param cornerRadius Expanded panel corner radius.
@@ -524,6 +613,7 @@ fun BoxScope.GlassTransformPopup(
     simplified: Boolean = false,
     stacked: Boolean = false,
     sizing: GlassPopupSizing = GlassPopupSizing(),
+    horizontalAlignment: Alignment.Horizontal = Alignment.End,
     visuals: GlassPopupVisuals = GlassPopupDefaults.visuals(),
     anchorAlpha: Float = 1f,
     maskColor: Color = GlassPopupDefaults.maskColor(),
@@ -561,7 +651,13 @@ fun BoxScope.GlassTransformPopup(
         animationSpec = GlassMotion.secondaryPopupMask(stacked),
         label = "glassTransformMask",
     )
-    val active = show || transition.currentState || transition.isRunning
+    val active by remember(show, bounds, center) {
+        computedStateOf {
+            show ||
+                bounds.value > GlassMotion.TRANSFORM_VISIBILITY_THRESHOLD ||
+                center.value > GlassMotion.TRANSFORM_VISIBILITY_THRESHOLD
+        }
+    }
     val backProgress = rememberGlassPopupBackProgress(
         show = show,
         active = active,
@@ -570,13 +666,73 @@ fun BoxScope.GlassTransformPopup(
         resetSpec = GlassMotion.transformBounds(true),
         onDismissRequest = onDismissRequest,
     )
+
+    fun geometryProgress() = popupFractionWithBack(bounds.value, backProgress.value)
+    fun centerProgress() = popupFractionWithBack(center.value, backProgress.value)
+    val currentShow by rememberUpdatedState(show)
+    val closeVelocity = remember { CloseVelocityTracker() }
+    val travel = remember { TransformTravel() }
+    LaunchedEffect(active, show) {
+        if (!show && active) {
+            var prevBounds = bounds.value
+            var prevCenter = center.value
+            var prevNanos = withFrameNanos { it }
+            while (true) {
+                val now = withFrameNanos { it }
+                val currBounds = bounds.value
+                val currCenter = center.value
+                val dt = (now - prevNanos) / 1_000_000_000f
+                if (dt > 0f) {
+                    closeVelocity.boundsVelocity = (currBounds - prevBounds) / dt
+                    closeVelocity.centerVelocity = (currCenter - prevCenter) / dt
+                }
+                prevBounds = currBounds
+                prevCenter = currCenter
+                prevNanos = now
+            }
+        } else {
+            closeVelocity.boundsVelocity = 0f
+            closeVelocity.centerVelocity = 0f
+        }
+    }
     SideEffect { anchor.popupVisuals = visuals }
     DisposableEffect(anchor) {
         onDispose { anchor.popupVisuals = null }
     }
     DisposableEffect(active, anchor) {
         anchor.contentHidden = active
-        onDispose { anchor.contentHidden = false }
+        if (active) anchor.cancelCloseRebound()
+        onDispose {
+            anchor.contentHidden = false
+            if (!currentShow) {
+                val anchorRect = anchor.containerBounds
+                val scaleXFactor = if (anchorRect.width > 0f && travel.endWidth > anchorRect.width) {
+                    (travel.endWidth / anchorRect.width) - 1f
+                } else {
+                    0f
+                }
+                val scaleYFactor = if (anchorRect.height > 0f && travel.endHeight > anchorRect.height) {
+                    (travel.endHeight / anchorRect.height) - 1f
+                } else {
+                    0f
+                }
+                val offsetX = if (anchorRect.width > 0f) travel.endCenterX - anchorRect.center.x else 0f
+                val offsetY = if (anchorRect.height > 0f) travel.endCenterY - anchorRect.center.y else 0f
+                // Start from what is on screen; a far predictive back softens the rebound
+                // momentum but keeps it until the gesture collapsed the popup fully.
+                val momentum = backReboundMomentum(backProgress.value)
+                anchor.startCloseRebound(
+                    boundsValue = geometryProgress(),
+                    boundsVelocity = closeVelocity.boundsVelocity * momentum,
+                    centerValue = centerProgress(),
+                    centerVelocity = closeVelocity.centerVelocity * momentum,
+                    scaleXFactor = scaleXFactor,
+                    scaleYFactor = scaleYFactor,
+                    offsetX = offsetX,
+                    offsetY = offsetY,
+                )
+            }
+        }
     }
     if (!active) return
 
@@ -607,8 +763,6 @@ fun BoxScope.GlassTransformPopup(
     val layoutDirection = LocalLayoutDirection.current
     fun startRect() = anchor.containerBounds
     fun iconRect() = anchor.contentBounds.takeUnless { it.isEmpty } ?: anchor.containerBounds
-    fun geometryProgress() = popupFractionWithBack(bounds.value, backProgress.value)
-    fun centerProgress() = popupFractionWithBack(center.value, backProgress.value)
     fun iconProgress() = popupFractionWithBack(iconMaterial.value, backProgress.value)
     fun contentProgress() = popupFractionWithBack(contentMaterial.value, backProgress.value)
     fun stackedProgress() = popupFractionWithBack(pushedBack.value, anchor.secondaryBackProgress)
@@ -623,14 +777,23 @@ fun BoxScope.GlassTransformPopup(
         iconMaterial = iconProgress(),
     )
 
-    val travel = remember { TransformTravel() }
     val hostOrigin = remember { mutableStateOf(Offset.Zero) }
+    val shadowAlpha = remember(anchorSurface, visuals.alpha, materialProgress) {
+        {
+            if (anchorSurface != null && anchorSurface.shadow == null) {
+                visuals.alpha * materialProgress.value
+            } else {
+                visuals.alpha
+            }
+        }
+    }
 
     GlassPopupSurface(
         onDismissRequest = onDismissRequest,
         backdrop = menuBackdrop,
         sizing = sizing,
         visuals = visuals,
+        shadowAlpha = shadowAlpha,
         contentPadding = contentPadding,
         panelLayer = {
             val rect = startRect()
@@ -651,29 +814,27 @@ fun BoxScope.GlassTransformPopup(
         },
         frame = { end, windowBounds ->
             val rect = startRect()
-            val frame = transformFrame(
-                anchor = rect,
-                end = end,
-                window = windowBounds,
-                margin = sizing.safeMargin.toPx(),
-                gap = gap.toPx(),
-                sizeFraction = geometryProgress(),
-                positionFraction = centerProgress(),
-                startRadius = anchor.cornerRadius,
-                endRadius = cornerRadius,
-                layoutDirection = layoutDirection,
-            )
             val settled = placeGlassPopup(
                 rect.translate(0f, gap.toPx()),
                 end,
                 sizing.safeMargin.toPx(),
                 windowBounds,
                 layoutDirection,
+                horizontalAlignment,
             )
             travel.endCenterX = settled.rect.center.x
             travel.endCenterY = settled.rect.center.y
             travel.endWidth = end.width
-            frame
+            travel.endHeight = end.height
+            transformFrame(
+                anchor = rect,
+                end = end,
+                placement = settled,
+                sizeFraction = geometryProgress(),
+                positionFraction = centerProgress(),
+                startRadius = anchor.cornerRadius,
+                endRadius = cornerRadius,
+            )
         },
         contentLayer = { end, _ ->
             val rect = startRect()
@@ -780,16 +941,12 @@ internal fun transformPanelAlpha(
 private fun transformFrame(
     anchor: Rect,
     end: Size,
-    window: Rect,
-    margin: Float,
-    gap: Float,
+    placement: GlassPopupPlacement,
     sizeFraction: Float,
     positionFraction: Float,
     startRadius: Dp,
     endRadius: Dp,
-    layoutDirection: androidx.compose.ui.unit.LayoutDirection,
 ): GlassPopupFrame {
-    val placement = placeGlassPopup(anchor.translate(0f, gap), end, margin, window, layoutDirection)
     val width = anchor.width + (end.width - anchor.width) * sizeFraction
     val height = anchor.height + (end.height - anchor.height) * sizeFraction
     val centerX = anchor.center.x + (placement.rect.center.x - anchor.center.x) * positionFraction
@@ -813,4 +970,10 @@ private class TransformTravel {
     var endCenterX: Float = 0f
     var endCenterY: Float = 0f
     var endWidth: Float = 0f
+    var endHeight: Float = 0f
+}
+
+private class CloseVelocityTracker {
+    var boundsVelocity: Float = 0f
+    var centerVelocity: Float = 0f
 }

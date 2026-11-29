@@ -56,5 +56,11 @@ kotlin {
             api(projects.miuixMaterial)
             implementation(libs.jetbrains.compose.foundation)
         }
+        named("desktopTest") {
+            dependencies {
+                implementation(kotlin("test"))
+                implementation(compose.desktop.currentOs)
+            }
+        }
     }
 }

@@ -47,7 +47,7 @@ Box(Modifier.fillMaxSize()) {
         anchorBounds = anchorBounds,
         backdrop = backdrop,
     ) {
-        GlassPopupItem(text = "Share", icon = MiuixIcons.Glass.Share, onClick = { show = false })
+        GlassPopupItem(text = "Share", icon = MiuixIcons.Symbol.Share.toImageVector(), onClick = { show = false })
         GlassPopupItem(text = "Favorite", selected = true, onClick = { show = false })
         GlassPopupItem(text = "More options", summary = "Detailed preferences", showArrow = true, onClick = { show = false })
         GlassPopupItem(text = "Unavailable", enabled = false, onClick = {})
@@ -83,6 +83,7 @@ GlassPopupItem(
 | visuals | GlassPopupVisuals | Panel appearance | GlassPopupDefaults.visuals() | No |
 | cornerRadius | Dp | Settled panel corner radius | GlassPopupDefaults.CornerRadius (24.dp) | No |
 | secondary | Boolean | Uses secondary geometry; use GlassSecondaryPopup to inherit a primary popup's material | false | No |
+| horizontalAlignment | Alignment.Horizontal | Horizontal alignment of the panel relative to anchorBounds | Alignment.End | No |
 | contentPadding | PaddingValues | Padding around the rows | PaddingValues(vertical = GlassPopupDefaults.ContentPaddingVertical) | No |
 | content | @Composable ColumnScope.() -> Unit | Menu rows | - | Yes |
 
@@ -110,7 +111,7 @@ GlassPopupItem(
 | --- | --- | --- | --- | --- |
 | minWidth | Dp | Narrowest panel width | GlassPopupDefaults.MinWidth | No |
 | maxWidth | Dp | Widest panel width | GlassPopupDefaults.MaxWidth | No |
-| maxHeight | Dp | Maximum panel height before rows scroll | GlassPopupDefaults.MaxHeight | No |
+| maxHeight | Dp | Maximum height of the panel, capped by the available safe area after margins | GlassPopupDefaults.MaxHeight | No |
 | safeMargin | Dp | Minimum distance from the window safe area and the popup host edges | GlassPopupDefaults.SafeMargin | No |
 
 

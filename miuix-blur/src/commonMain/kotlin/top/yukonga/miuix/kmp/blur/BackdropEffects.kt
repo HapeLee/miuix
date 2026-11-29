@@ -8,6 +8,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RenderEffect
 import androidx.compose.ui.graphics.colorspace.ColorSpaces
+import androidx.compose.ui.util.fastCoerceAtLeast
+import androidx.compose.ui.util.fastCoerceIn
 import top.yukonga.miuix.kmp.blur.internal.BLEND_MODE_SHADER_EXTENDED
 import top.yukonga.miuix.kmp.blur.internal.BLEND_MODE_SHADER_STANDARD
 import top.yukonga.miuix.kmp.blur.internal.BLUR_KERNEL_REACH
@@ -23,6 +25,7 @@ import top.yukonga.miuix.kmp.blur.internal.progressiveCurveKind
 import top.yukonga.miuix.kmp.blur.internal.quantizedLevelScale
 import top.yukonga.miuix.kmp.blur.internal.rampBlendModeShader
 import top.yukonga.miuix.kmp.material.RuntimeShader
+import top.yukonga.miuix.kmp.material.internal.InternalGraphicsResourceApi
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import kotlin.math.ceil
 import kotlin.math.sqrt
@@ -43,8 +46,21 @@ internal const val MAX_BLEND_LAYERS = 8
  * @param radiusX Horizontal blur radius in pixels.
  * @param radiusY Vertical blur radius in pixels. Defaults to [radiusX].
  */
-fun BackdropEffectScope.blur(radiusX: Float, radiusY: Float = radiusX) {
-    if (!isRuntimeShaderSupported() || (radiusX <= 0f && radiusY <= 0f)) return
+fun BackdropEffectScope.blur(radiusX: Float, radiusY: Float = radiusX) = blur(radiusX, radiusY, fitFullBackdrop = false)
+
+/** Keeps the full input in one texture for shaders that read across the surface. */
+@InternalGraphicsResourceApi
+fun BackdropEffectScope.blurWithFullBackdrop(radius: Float) = blur(radius, radius, fitFullBackdrop = true)
+
+private fun BackdropEffectScope.blur(radiusX: Float, radiusY: Float, fitFullBackdrop: Boolean) {
+    if (!isRuntimeShaderSupported()) return
+    if (radiusX <= 0f && radiusY <= 0f) {
+        if (fitFullBackdrop) {
+            val longestSide = maxOf(size.width, size.height)
+            downscaleFactor = maxOf(downscaleFactor, (longestSide + 2f * padding) / MAX_OFFSCREEN_PX)
+        }
+        return
+    }
     val scope = impl
     val sigmaX = radiusX * BLUR_RADIUS_TO_SIGMA
     val sigmaY = radiusY * BLUR_RADIUS_TO_SIGMA
@@ -52,7 +68,19 @@ fun BackdropEffectScope.blur(radiusX: Float, radiusY: Float = radiusX) {
     // 1/4-octave grid: a step is ~19% in scale (a fifth of the old 2× jump), while size and
     // sampling phase hold between steps — a per-radius level resampled every frame.
     val sigma = maxOf(sigmaX, sigmaY)
-    val scale = quantizedLevelScale(sigma * sigma)
+    val blurScale = quantizedLevelScale(sigma * sigma)
+    // Full-resolution blur is tiled when oversized. A downscaled input, or one that must stay
+    // whole, has to fit one texture together with the kernel padding.
+    val scale = if (fitFullBackdrop || blurScale > 1f) {
+        val longestSide = maxOf(size.width, size.height)
+        maxOf(
+            blurScale,
+            longestSide / (MAX_OFFSCREEN_PX - 2 * BLUR_KERNEL_REACH),
+            (longestSide + 2f * padding) / MAX_OFFSCREEN_PX,
+        )
+    } else {
+        blurScale
+    }
 
     // Padding covers the kernel reach in source pixels; typical radii (adjVar <= 9) only reach 9 texels.
     val adjVar = adjustedVarianceForScale(sigma * sigma, scale)
@@ -68,7 +96,6 @@ fun BackdropEffectScope.blur(radiusX: Float, radiusY: Float = radiusX) {
     val padB = minOf(padding, scope.maxPadBottom)
     val paddedW = size.width + padL + padR
     val paddedH = size.height + padT + padB
-
     // apply() compares these against the final padding to detect a stale sampling clamp.
     scope.blurBuiltPaddedW = paddedW
     scope.blurBuiltPaddedH = paddedH
@@ -123,8 +150,8 @@ fun BackdropEffectScope.progressiveBlur(
 ) {
     if (!isRuntimeShaderSupported()) return
     val scope = impl
-    val rX = radiusX.coerceAtLeast(0f)
-    val rY = radiusY.coerceAtLeast(0f)
+    val rX = radiusX.fastCoerceAtLeast(0f)
+    val rY = radiusY.fastCoerceAtLeast(0f)
     if (!scope.progressiveRampActive && rX <= 0f && rY <= 0f) return
 
     val sigmaX = rX * BLUR_RADIUS_TO_SIGMA
@@ -141,7 +168,7 @@ fun BackdropEffectScope.progressiveBlur(
 
     if (rX > 0f || rY > 0f) {
         val maxAdjVar = adjustedVarianceForExp(sigma * sigma, exp)
-        val maxLoopR = (2f * sqrt(maxAdjVar) - 1f).coerceIn(0f, PROGRESSIVE_BLUR_MAX_TAP.toFloat())
+        val maxLoopR = (2f * sqrt(maxAdjVar) - 1f).fastCoerceIn(0f, PROGRESSIVE_BLUR_MAX_TAP.toFloat())
         if (maxLoopR >= 0.5f) {
             val kernelPadding = (ceil(maxLoopR).toInt() + 1) * scale
             if (kernelPadding > padding) {
@@ -423,8 +450,8 @@ fun BackdropEffectScope.textureBlurEffect(
     noiseCoefficient: Float = BlurDefaults.NoiseCoefficient,
     colors: BlurColors = BlurColors(),
 ) {
-    val clampedX = blurRadiusX.coerceIn(0f, BlurDefaults.MaxBlurRadius)
-    val clampedY = blurRadiusY.coerceIn(0f, BlurDefaults.MaxBlurRadius)
+    val clampedX = blurRadiusX.fastCoerceIn(0f, BlurDefaults.MaxBlurRadius)
+    val clampedY = blurRadiusY.fastCoerceIn(0f, BlurDefaults.MaxBlurRadius)
     noiseDither(noiseCoefficient)
     colorControls(colors.brightness, colors.contrast, colors.saturation)
     blur(clampedX * density, clampedY * density)
@@ -449,8 +476,8 @@ fun BackdropEffectScope.progressiveTextureBlurEffect(
     noiseCoefficient: Float = BlurDefaults.ProgressiveNoiseCoefficient,
     colors: BlurColors = BlurColors(),
 ) {
-    val clampedX = blurRadiusX.coerceIn(0f, BlurDefaults.MaxBlurRadius)
-    val clampedY = blurRadiusY.coerceIn(0f, BlurDefaults.MaxBlurRadius)
+    val clampedX = blurRadiusX.fastCoerceIn(0f, BlurDefaults.MaxBlurRadius)
+    val clampedY = blurRadiusY.fastCoerceIn(0f, BlurDefaults.MaxBlurRadius)
     noiseDither(noiseCoefficient)
     colorControls(colors.brightness, colors.contrast, colors.saturation)
     progressiveBlur(clampedX * density, clampedY * density, gradient)
