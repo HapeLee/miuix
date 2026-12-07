@@ -5,7 +5,7 @@ package top.yukonga.miuix.kmp.anim
 
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.spring
-import kotlin.math.TAU
+import kotlin.math.PI
 
 /**
  * Creates a [SpringSpec] from damping and response parameters.
@@ -21,7 +21,8 @@ fun <T> folmeSpring(
     response: Float,
     visibilityThreshold: T? = null,
 ): SpringSpec<T> {
-    val angularFrequency = TAU / response
+    // 2π（kotlin.math.TAU 需要 Kotlin 2.5，宿主仍用 2.4.21）
+    val angularFrequency = 2 * PI / response
     val stiffness = (angularFrequency * angularFrequency).toFloat()
     return spring(dampingRatio = damping, stiffness = stiffness, visibilityThreshold = visibilityThreshold)
 }

@@ -5,7 +5,7 @@ package top.yukonga.miuix.kmp.nav.runtime
 
 import androidx.compose.animation.core.Easing
 import androidx.compose.runtime.Immutable
-import kotlin.math.TAU
+import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.sin
@@ -41,9 +41,9 @@ internal class NavSettleEasing(
     private val c2: Float
 
     init {
-        val omega = TAU / response
+        val omega = 2 * PI / response
         val k = omega * omega
-        val c = damping * 2.0 * TAU / response
+        val c = damping * 4.0 * PI / response
 
         w = (sqrt(4.0 * k - c * c) / 2.0).toFloat()
         r = (-c / 2.0).toFloat()
