@@ -1,6 +1,6 @@
 [versions]
 agp = "9.5.3"
-kotlin = "2.4.21"
+kotlin = "2.5.0"
 kotlinx-serialization = "1.13.0"
 kotlinx-collections-immutable = "0.5.2"
 
@@ -8,8 +8,8 @@ about-libraries = "15.3.0"
 androidx-activity = "1.13.0"
 androidx-navigationevent = "1.2.0"
 androidx-metrics-performance = "1.0.0"
-jetbrains-compose-multiplatform = "1.13.0-rc01"
-jetbrains-compose-window-size = "1.12.0-alpha03"
+jetbrains-compose-multiplatform = "1.13.0"
+jetbrains-compose-window-size = "1.13.0"
 jetbrains-dokka = "2.3.0"
 jetbrains-compose-hotReload = "1.3.0"
 jetbrains-lifecycle = "2.11.0"
@@ -17,7 +17,7 @@ materialKolor-utilities = "6.1.0"
 jna = "5.19.1"
 spotless = "8.12.0"
 
-nucleus = "2.5.18"
+nucleus = "3.0.3"
 junit = "1.3.0"
 espresso-core = "3.7.0"
 uiautomator = "2.4.1"
@@ -60,7 +60,7 @@ hiddenapibypass = { module = "org.lsposed.hiddenapibypass:hiddenapibypass", vers
 
 nucleus-application = { module = "dev.nucleusframework:nucleus.nucleus-application", version.ref = "nucleus" }
 nucleus-darkmode-detector = { module = "dev.nucleusframework:nucleus.darkmode-detector", version.ref = "nucleus" }
-nucleus-decorated-window-tao = { module = "dev.nucleusframework:nucleus.decorated-window-tao", version.ref = "nucleus" }
+nucleus-window-runtime = { module = "dev.nucleusframework:nucleus.window-runtime", version.ref = "nucleus" }
 
 [plugins]
 androidApplication = { id = "com.android.application" } # AGP

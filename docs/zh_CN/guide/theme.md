@@ -24,6 +24,7 @@ fun App() {
   使用 `ThemeController` 的 `Monet` 模式启用动态取色。
   - 如果提供了 `keyColor`，将从该种子颜色生成配色方案。
   - 如果 `keyColor` 为 `null`（默认），则尝试使用系统的壁纸颜色（Android "Material You"）。
+  - 两种取色来源共用同一套 Miuix 表面、控件和文字色彩角色。
 
   ```kotlin
   @Composable
@@ -204,6 +205,20 @@ fun MyApp() {
     }
 }
 ```
+
+### OriginOS 深色模式适配
+
+OriginOS 可能会在深色模式下对系统应用进行额外的颜色转换，导致配色与所选 Miuix 主题不一致。
+
+如果系统应用已提供浅色和深色主题，可在 `AndroidManifest.xml` 的 `<application>` 中添加以下配置，禁用该颜色转换：
+
+```xml
+<meta-data
+    android:name="android.vivo_nightmode_support"
+    android:value="false" />
+```
+
+`ColorSchemeMode.System` 仍会跟随系统深色模式。
 
 ## 屏幕缺口适配 (`ProvideDisplayCutoutFix`)
 

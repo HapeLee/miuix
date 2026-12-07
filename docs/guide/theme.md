@@ -25,6 +25,7 @@ fun App() {
   Use `ThemeController` with `Monet` modes to enable dynamic colors.
   - If `keyColor` is provided, colors are generated from this seed color.
   - If `keyColor` is `null` (default), it attempts to use the system's wallpaper colors (Android "Material You").
+  - Both sources use the same Miuix color roles for surfaces, controls, and text.
 
   ```kotlin
   @Composable
@@ -204,6 +205,21 @@ fun MyApp() {
         // Application content
     }
 }
+```
+
+### OriginOS Dark Mode Adaptation
+
+OriginOS may apply additional color conversion to system apps in dark mode, causing their colors to differ from the selected Miuix theme.
+
+If your system app provides both light and dark themes, add the following metadata to `<application>` in `AndroidManifest.xml` to disable this conversion:
+
+```xml
+<meta-data
+    android:name="android.vivo_nightmode_support"
+    android:value="false" />
+```
+
+`ColorSchemeMode.System` still follows the system's dark mode.
 
 ## Display Cutout Adaptation (`ProvideDisplayCutoutFix`)
 
@@ -231,5 +247,4 @@ CompositionLocalProvider(LocalDisplayCutoutFixEnabled provides false) {
         // Content with automatic cutout fix disabled
     }
 }
-```
 ```

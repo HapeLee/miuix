@@ -95,7 +95,7 @@ Include any page bars that the overlay can cover in `backdrop`, but exclude the 
 | enableWindowDim | Boolean | Draw and sample the animated scrim | true | No |
 | defaultWindowInsetsPadding | Boolean | Apply IME, navigation-bar and caption-bar padding; top safe inset is always applied | true | No |
 | renderInRootScaffold | Boolean | Use the outermost Scaffold; false uses the current Scaffold | true | No |
-| largeScreen | Boolean? | Centered scale/fade presentation; null detects the window size | null | No |
+| largeScreen | Boolean? | Overrides the large-screen presentation with a centered scale and fade. When null, detected from the window size | null | No |
 | title | String? | Dialog title | null | No |
 | titleColor | Color | Title text color | DialogDefaults.titleColor() | No |
 | summary | String? | Supporting text | null | No |
@@ -121,7 +121,7 @@ Include any page bars that the overlay can cover in `backdrop`, but exclude the 
 | modifier | Modifier | Modifier applied to the button | Modifier | No |
 | enabled | Boolean | Whether the button accepts input | true | No |
 | role | GlassDialogButtonRole | Action color treatment | GlassDialogButtonRole.Normal | No |
-| cornerRadius | Dp | Radius of the fill, clip and press feedback | GlassDialogButtonDefaults.CornerRadius | No |
+| cornerRadius | Dp | Button corner radius | GlassDialogButtonDefaults.CornerRadius | No |
 | minWidth | Dp | Minimum button width | GlassDialogButtonDefaults.MinWidth | No |
 | minHeight | Dp | Minimum button height | GlassDialogButtonDefaults.MinHeight | No |
 | colors | ButtonColors | Enabled and disabled fill/content colors | GlassDialogButtonDefaults.buttonColors(role) | No |

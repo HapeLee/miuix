@@ -3,11 +3,19 @@ name: Build Example App
 on:
   push:
     branches: [main]
-    paths-ignore:
-      - "README.md"
-      - "CLAUDE.md"
-      - "AGENTS.md"
-      - "docs/**"
+    paths:
+      - "example/**"
+      - "!example/web/**"
+      - "miuix-*/src/*Main/**"
+      - "miuix-*/build.gradle.kts"
+      - "baselineprofile/**"
+      - "build-logic/**"
+      - "gradle/**"
+      - "gradlew"
+      - "gradlew.bat"
+      - "settings.gradle.kts"
+      - "build.gradle.kts"
+      - "gradle.properties"
 
 concurrency:
   group: example-${{ github.ref }}
@@ -42,7 +50,6 @@ jobs:
         uses: gradle/actions/setup-gradle@v6
         with:
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
-          gradle-home-cache-cleanup: true
       - name: Build ${{ matrix.platform }} platform
         run: ./gradlew createReleaseDistributable
       - name: Rename ${{ matrix.platform }} artifact
@@ -129,7 +136,6 @@ jobs:
         uses: gradle/actions/setup-gradle@v6
         with:
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
-          gradle-home-cache-cleanup: true
       - name: Decode android signing key
         run: echo ${{ secrets.SIGNING_KEY }} | base64 -d > keystore.jks
       - name: Build android universal platform
@@ -177,7 +183,6 @@ jobs:
         uses: gradle/actions/setup-gradle@v6
         with:
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
-          gradle-home-cache-cleanup: true
       - name: Setup MSVC
         if: runner.os == 'Windows'
         uses: ilammy/msvc-dev-cmd@v1
