@@ -6,7 +6,6 @@
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,7 +23,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.computedStateOf
 import androidx.compose.runtime.getValue
@@ -78,8 +76,10 @@ import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.shared.generated.resources.Res
 import top.yukonga.miuix.kmp.shared.generated.resources.ic_launcher
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import ui.isInDarkTheme
+import ui.rememberSurfaceShape
 import utils.AdaptiveTopAppBar
 import utils.BlurredBar
 import utils.pageContentPadding
@@ -246,13 +246,11 @@ private fun AboutContent(
                             .size(88.dp)
                             .graphicsLayer {
                                 val iconProgress = ((scrollProgressProvider() - 0.35f) / 0.15f).coerceIn(0f, 1f)
-                                clip = true
-                                shape = RoundedCornerShape(24.dp)
                                 alpha = 1 - iconProgress
                                 scaleX = 1 - (iconProgress * 0.05f)
                                 scaleY = 1 - (iconProgress * 0.05f)
                             }
-                            .background(Color.White),
+                            .squircleSurface(Color.White, cornerRadius = 24.dp),
                     ) {
                         Image(
                             modifier = Modifier.size(74.dp),
@@ -273,7 +271,7 @@ private fun AboutContent(
                                     Modifier
                                         .textureBlur(
                                             backdrop = backdrop,
-                                            shape = RoundedCornerShape(16.dp),
+                                            shape = rememberSurfaceShape(16.dp),
                                             blurRadius = 100f,
                                             noiseCoefficient = noiseCoefficient,
                                             colors = BlurDefaults.blurColors(

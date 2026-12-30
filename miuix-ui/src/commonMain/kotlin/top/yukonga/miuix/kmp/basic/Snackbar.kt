@@ -4,6 +4,7 @@
 package top.yukonga.miuix.kmp.basic
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -29,7 +30,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
@@ -42,7 +42,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.dropShadow
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.input.pointer.pointerInput
@@ -68,7 +68,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Close
+import top.yukonga.miuix.kmp.internal.squircleDropShadow
 import top.yukonga.miuix.kmp.squircle.squircleBackground
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.theme.LocalContentColor
@@ -301,7 +302,15 @@ fun SnackbarHost(
                     )
                 }
 
-                visibleState.targetState = entry.visible
+                val visible = entry.visible
+                val dismissedBySwipe = if (visible) {
+                    anchoredDraggableState.settledValue != SnackbarSwipeToDismissValue.Settled
+                } else {
+                    remember { anchoredDraggableState.settledValue != SnackbarSwipeToDismissValue.Settled }
+                }
+                // A cancelled drag or ongoing fling must not move a dismissing snackbar sideways.
+                val exitOffset = if (visible) null else remember { anchoredDraggableState.offset }
+                visibleState.targetState = visible
 
                 if (!visibleState.targetState && visibleState.isIdle) {
                     LaunchedEffect(entry) { state.removeEntry(entry) }
@@ -314,16 +323,21 @@ fun SnackbarHost(
                     )
                     delay(duration.milliseconds)
 
-                    if (anchoredDraggableState.currentValue != SnackbarSwipeToDismissValue.Settled) return@LaunchedEffect
+                    if (anchoredDraggableState.settledValue != SnackbarSwipeToDismissValue.Settled) return@LaunchedEffect
                     entry.data.dismiss()
                 }
 
-                LaunchedEffect(anchoredDraggableState.currentValue) {
-                    if (anchoredDraggableState.currentValue != SnackbarSwipeToDismissValue.Settled) {
+                LaunchedEffect(dismissedBySwipe) {
+                    if (dismissedBySwipe) {
                         entry.data.dismiss()
                     }
                 }
 
+                val exitMotion = when {
+                    dismissedBySwipe -> ExitTransition.None
+                    index == 0 -> slideOutVertically(targetOffsetY = { bottomPaddingPx })
+                    else -> fadeOut(spring(stiffness = Spring.StiffnessMedium))
+                }
                 AnimatedVisibility(
                     modifier = Modifier
                         .onSizeChanged { size ->
@@ -339,21 +353,21 @@ fun SnackbarHost(
                         .anchoredDraggable(
                             state = anchoredDraggableState,
                             orientation = Orientation.Horizontal,
-                            enabled = entry.visible && canSwipeToDismiss,
+                            enabled = visible && canSwipeToDismiss,
                             flingBehavior = AnchoredDraggableDefaults.flingBehavior(
                                 state = anchoredDraggableState,
                                 positionalThreshold = { distance: Float -> distance * 0.5f },
                             ),
                         )
                         .offset {
-                            val offset = try {
-                                anchoredDraggableState.requireOffset()
-                            } catch (_: IllegalStateException) {
-                                0f
-                            }
-                            IntOffset(offset.fastRoundToInt(), 0)
+                            val offset = exitOffset ?: anchoredDraggableState.offset
+                            IntOffset(if (offset.isNaN()) 0 else offset.fastRoundToInt(), 0)
                         }
-                        .zIndex((state.currentSnackbars.size - index).toFloat()),
+                        .zIndex((state.currentSnackbars.size - index).toFloat())
+                        .drawWithContent {
+                            // The queue still closes the gap after the horizontal exit.
+                            if (!dismissedBySwipe) drawContent()
+                        },
                     visibleState = visibleState,
                     // No animateItem (placement lag gets clipped), no alpha on moving parts
                     // (fading layers clip to their bounds), and the exit's clip applies to enter.
@@ -361,17 +375,7 @@ fun SnackbarHost(
                         expandFrom = Alignment.Top,
                         clip = false,
                     ),
-                    exit = if (index == 0) {
-                        slideOutVertically(targetOffsetY = { bottomPaddingPx }) + shrinkVertically(
-                            shrinkTowards = Alignment.Top,
-                            clip = false,
-                        )
-                    } else {
-                        fadeOut(spring(stiffness = Spring.StiffnessMedium)) + shrinkVertically(
-                            shrinkTowards = Alignment.Top,
-                            clip = false,
-                        )
-                    },
+                    exit = exitMotion + shrinkVertically(shrinkTowards = Alignment.Top, clip = false),
                 ) {
                     content(entry.data)
                 }
@@ -410,8 +414,8 @@ fun Snackbar(
                     liveRegion = LiveRegionMode.Polite
                 }
                 .padding(SnackbarDefaults.OuterPadding)
-                .dropShadow(
-                    shape = RoundedCornerShape(cornerRadius),
+                .squircleDropShadow(
+                    cornerRadius = cornerRadius,
                     shadow = SnackbarShadow,
                 )
                 .squircleBackground(color = colors.containerColor, cornerRadius = cornerRadius)
@@ -455,7 +459,7 @@ fun Snackbar(
                 if (visuals.withDismissAction) {
                     val onDismiss by rememberUpdatedState(data::dismiss)
                     Icon(
-                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Close1),
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Close),
                         contentDescription = "Dismiss",
                         tint = colors.dismissActionContentColor,
                         modifier = Modifier

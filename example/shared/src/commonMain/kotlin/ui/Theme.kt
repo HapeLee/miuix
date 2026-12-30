@@ -10,6 +10,9 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.Dp
+import top.yukonga.miuix.kmp.material.GlassShape
+import top.yukonga.miuix.kmp.squircle.rememberSquircleShape
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.TextStyles
@@ -30,28 +33,17 @@ fun AppTheme(
     textStyles: TextStyles = MiuixTheme.textStyles,
     content: @Composable () -> Unit,
 ) {
-    val spec = ThemeColorSpec.entries.getOrNull(colorSpec) ?: ThemeColorSpec.Spec2021
-    val style = ThemePaletteStyle.entries.getOrNull(paletteStyle) ?: ThemePaletteStyle.TonalSpot
+    val spec = themeColorSpecFor(colorSpec)
+    val style = themePaletteStyleFor(paletteStyle)
     val parentIsDark = LocalIsDarkTheme.current
     val resolvedIsDark = isDark ?: parentIsDark
     val controller = remember(colorMode, keyColor, spec, style, resolvedIsDark) {
         when (colorMode) {
             1 -> ThemeController(ColorSchemeMode.Light)
-
             2 -> ThemeController(ColorSchemeMode.Dark)
-
-            3 -> ThemeController(
-                ColorSchemeMode.MonetSystem,
-                keyColor = keyColor,
-                colorSpec = spec,
-                paletteStyle = style,
-                isDark = resolvedIsDark,
-            )
-
-            4 -> ThemeController(ColorSchemeMode.MonetLight, keyColor = keyColor, colorSpec = spec, paletteStyle = style)
-
-            5 -> ThemeController(ColorSchemeMode.MonetDark, keyColor = keyColor, colorSpec = spec, paletteStyle = style)
-
+            3 -> monetThemeController(ColorSchemeMode.MonetSystem, keyColor, spec, style, isDark = resolvedIsDark)
+            4 -> monetThemeController(ColorSchemeMode.MonetLight, keyColor, spec, style)
+            5 -> monetThemeController(ColorSchemeMode.MonetDark, keyColor, spec, style)
             else -> ThemeController(ColorSchemeMode.System, isDark = resolvedIsDark)
         }
     }
@@ -85,6 +77,9 @@ fun TextStyles.withFontFamily(fontFamily: FontFamily): TextStyles = copy(
 )
 
 @Composable
+internal fun rememberSurfaceShape(radius: Dp): GlassShape = rememberSquircleShape(remember(radius) { GlassShape(radius) })
+
+@Composable
 fun isInDarkTheme(): Boolean = when (LocalColorMode.current) {
     1, 4 -> false
     2, 5, 6 -> true
@@ -102,3 +97,22 @@ val KeyColors: List<Pair<String, Color>> = listOf(
 )
 
 fun keyColorFor(index: Int): Color? = if (index <= 0) null else KeyColors.getOrNull(index - 1)?.second
+
+fun themeColorSpecFor(index: Int): ThemeColorSpec = ThemeColorSpec.entries.getOrNull(index) ?: ThemeColorSpec.Spec2021
+
+fun themePaletteStyleFor(index: Int): ThemePaletteStyle = ThemePaletteStyle.entries.getOrNull(index) ?: ThemePaletteStyle.TonalSpot
+
+/** Builds the [ThemeController] for a Monet [mode]; shared by [AppTheme] and the theme settings previews. */
+fun monetThemeController(
+    mode: ColorSchemeMode,
+    keyColor: Color?,
+    colorSpec: ThemeColorSpec,
+    paletteStyle: ThemePaletteStyle,
+    isDark: Boolean? = null,
+): ThemeController = ThemeController(
+    colorSchemeMode = mode,
+    keyColor = keyColor,
+    colorSpec = colorSpec,
+    paletteStyle = paletteStyle,
+    isDark = isDark,
+)

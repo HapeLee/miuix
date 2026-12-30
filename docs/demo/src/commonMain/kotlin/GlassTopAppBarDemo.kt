@@ -36,6 +36,7 @@ import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
+import top.yukonga.miuix.kmp.icon.symbol.Close
 import top.yukonga.miuix.kmp.icon.symbol.More
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -80,8 +81,6 @@ fun GlassTopAppBarDemo() {
                             isContentScrolled = listState.canScrollBackward,
                             scrollBehavior = scrollBehavior,
                             bandBrush = GlassTopAppBarDefaults.bandBrush(MiuixTheme.colorScheme.surface),
-                            defaultWindowInsetsPadding = false,
-                            contentModifier = Modifier.padding(top = 12.dp),
                             navigationIcon = {
                                 GlassIconButton(onClick = { showAlbums = !showAlbums }) {
                                     Icon(
@@ -91,6 +90,17 @@ fun GlassTopAppBarDemo() {
                                     )
                                 }
                             },
+                            showAlternateButtons = showAlbums,
+                            alternateNavigationIcon = {
+                                GlassIconButton(onClick = { showAlbums = false }) {
+                                    Icon(
+                                        imageVector = MiuixIcons.Symbol.Close.toImageVector(),
+                                        contentDescription = "Return to library",
+                                        tint = MiuixTheme.colorScheme.onSurface,
+                                    )
+                                }
+                            },
+                            alternateActions = {},
                             actions = {
                                 GlassIconButton(onClick = { moreCount++ }) {
                                     Icon(
@@ -122,7 +132,7 @@ fun GlassTopAppBarDemo() {
                         ) {
                             item {
                                 Text(
-                                    text = "Scroll to collapse the title. Use the arrows to switch views.",
+                                    text = "Scroll to collapse the title. Use the top-left button to switch views.",
                                     color = MiuixTheme.colorScheme.onSurface,
                                 )
                             }

@@ -18,12 +18,10 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.captionBar
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -32,7 +30,6 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
@@ -43,7 +40,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Alignment.Companion.CenterHorizontally
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
@@ -51,19 +47,23 @@ import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.constrainHeight
-import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.sp
+import top.yukonga.miuix.kmp.internal.InternalNavigationBarApi
+import top.yukonga.miuix.kmp.internal.NavigationBarCompactionStartInset
+import top.yukonga.miuix.kmp.internal.navigationBarBottomPadding
+import top.yukonga.miuix.kmp.internal.navigationBarMinimumBottomPadding
+import top.yukonga.miuix.kmp.internal.rememberNavigationBarBottomInset
+import top.yukonga.miuix.kmp.internal.squircleDropShadow
 import top.yukonga.miuix.kmp.squircle.squircleBackground
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.utils.Platform
-import top.yukonga.miuix.kmp.utils.platform
+import top.yukonga.miuix.kmp.utils.getRoundedCorner
 
 /**
  * A [NavigationBar] that with 2 to 5 items.
@@ -72,6 +72,8 @@ import top.yukonga.miuix.kmp.utils.platform
  * @param color The color of the [NavigationBar].
  * @param showDivider Whether to show the divider line between the [NavigationBar] and the content.
  * @param defaultWindowInsetsPadding whether to apply default window insets padding to the [NavigationBar].
+ *   The bottom gap is the larger of the system bottom inset and a minimum derived from the screen
+ *   corner radius (none when the radius is unknown).
  * @param mode The mode for displaying items in the [NavigationBar]. It can show icons, text or both.
  * @param content The content of the [NavigationBar], usually [NavigationBarItem]s.
  */
@@ -84,14 +86,8 @@ fun NavigationBar(
     mode: NavigationBarDisplayMode = NavigationBarDisplayMode.IconAndText,
     content: @Composable RowScope.() -> Unit,
 ) {
-    val captionBarPaddings = WindowInsets.captionBar.only(WindowInsetsSides.Bottom).asPaddingValues()
-    val captionBarBottomPaddingValue = captionBarPaddings.calculateBottomPadding()
-
-    val animatedCaptionBarHeight by animateDpAsState(
-        targetValue = if (captionBarBottomPaddingValue > 0.dp) captionBarBottomPaddingValue else 0.dp,
-        animationSpec = tween(durationMillis = 300),
-    )
-
+    val bottomInset = if (defaultWindowInsetsPadding) rememberNavigationBarBottomInset() else null
+    val minimumBottomPadding = if (defaultWindowInsetsPadding) navigationBarMinimumBottomPadding(getRoundedCorner()) else 0.dp
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -117,28 +113,34 @@ fun NavigationBar(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            CompositionLocalProvider(LocalNavigationBarDisplayMode provides mode) {
+            var compaction = 0.dp
+            var labelBottomPadding = 0.dp
+            if (bottomInset != null) {
+                with(LocalDensity.current) {
+                    val inset = bottomInset(this)
+                    compaction = (inset - NavigationBarCompactionStartInset.roundToPx())
+                        .coerceAtLeast(0)
+                        .toDp()
+                        .coerceAtMost(NavigationBarDefaults.BottomPadding)
+                    // Keep the space below the label at least as large as the space above the icon.
+                    val bottomGap = maxOf(inset, minimumBottomPadding.roundToPx()).toDp()
+                    labelBottomPadding = (NavigationBarDefaults.IconTopPadding - bottomGap).coerceAtLeast(0.dp)
+                }
+            }
+            CompositionLocalProvider(
+                LocalNavigationBarDisplayMode provides mode,
+                LocalNavigationBarItemCompaction provides compaction,
+                LocalNavigationBarLabelBottomPadding provides labelBottomPadding,
+            ) {
                 content()
             }
         }
-        if (defaultWindowInsetsPadding) {
-            val navigationBarBottom = if (platform() != Platform.IOS) {
-                WindowInsets.navigationBars.only(WindowInsetsSides.Bottom).asPaddingValues().calculateBottomPadding()
-            } else {
-                10.dp
-            }
+        if (bottomInset != null) {
             Spacer(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .layout { measurable, constraints ->
-                        val totalHeight = (navigationBarBottom + animatedCaptionBarHeight).roundToPx()
-                        val fixedConstraints = constraints.copy(minHeight = totalHeight, maxHeight = totalHeight)
-                        val placeable = measurable.measure(fixedConstraints)
-                        layout(placeable.width, totalHeight) {
-                            placeable.placeRelative(0, 0)
-                        }
-                    }
-                    .pointerInput(Unit) { detectTapGestures { /* Do nothing to consume the click */ } },
+                    .pointerInput(Unit) { detectTapGestures { /* Do nothing to consume the click */ } }
+                    .then(navigationBarBottomPadding(bottomInset, minimumBottomPadding)),
             )
         }
     }
@@ -156,6 +158,7 @@ fun NavigationBar(
  * @param colors The icon and label colors, with state opacity applied to their alpha.
  * @param badge The optional badge shown on the item's icon, typically a [Badge].
  */
+@OptIn(InternalNavigationBarApi::class)
 @Composable
 fun RowScope.NavigationBarItem(
     selected: Boolean,
@@ -167,7 +170,9 @@ fun RowScope.NavigationBarItem(
     colors: NavigationBarItemColors = NavigationBarDefaults.navigationBarItemColors(),
     badge: (@Composable () -> Unit)? = null,
 ) {
-    val itemHeight = NavigationBarDefaults.ItemHeight
+    val compaction = LocalNavigationBarItemCompaction.current
+    val labelBottomPadding = LocalNavigationBarLabelBottomPadding.current
+    val itemHeight = NavigationBarDefaults.ItemHeight - compaction
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
 
@@ -178,7 +183,7 @@ fun RowScope.NavigationBarItem(
 
     Column(
         modifier = modifier
-            .height(itemHeight)
+            .heightIn(min = itemHeight)
             .weight(1f)
             .selectable(
                 selected = selected,
@@ -207,8 +212,8 @@ fun RowScope.NavigationBarItem(
                     )
                 }
                 Text(
-                    modifier = Modifier.padding(bottom = NavigationBarDefaults.BottomPadding),
                     text = label,
+                    modifier = Modifier.padding(bottom = labelBottomPadding),
                     color = tint,
                     textAlign = TextAlign.Center,
                     fontSize = NavigationBarDefaults.LabelFontSize,
@@ -232,10 +237,11 @@ fun RowScope.NavigationBarItem(
                 NavigationItemIcon(
                     badge = badge,
                     modifier = Modifier.layout { measurable, constraints ->
-                        val topPaddingPx = iconTopPadding.roundToPx()
-                        val placeable = measurable.measure(constraints.offset(vertical = -topPaddingPx))
-                        layout(placeable.width, placeable.height + topPaddingPx) {
-                            placeable.placeRelative(0, topPaddingPx)
+                        // Reserve the same space whether the icon is centered or the label is visible.
+                        val reservedTopPx = NavigationBarDefaults.IconTopPadding.roundToPx()
+                        val placeable = measurable.measure(constraints.offset(vertical = -reservedTopPx))
+                        layout(placeable.width, placeable.height + reservedTopPx) {
+                            placeable.placeRelative(0, iconTopPadding.roundToPx())
                         }
                     },
                 ) { iconModifier ->
@@ -249,7 +255,7 @@ fun RowScope.NavigationBarItem(
                 }
                 Text(
                     modifier = Modifier
-                        .padding(bottom = NavigationBarDefaults.BottomPadding)
+                        .padding(bottom = labelBottomPadding)
                         .graphicsLayer { alpha = textAlpha },
                     text = label,
                     color = tint,
@@ -284,8 +290,11 @@ fun RowScope.NavigationBarItem(
  * @param shadowElevation The shadow elevation of the [FloatingNavigationBar].
  * @param showDivider Whether to show the divider line around the [FloatingNavigationBar].
  * @param defaultWindowInsetsPadding whether to apply default window insets padding to the [FloatingNavigationBar].
+ *   The bottom gap is the larger of the system bottom inset and a minimum derived from the screen
+ *   corner radius (21.dp when the radius is unknown).
  * @param content The content of the [FloatingNavigationBar], usually [FloatingNavigationBarItem]s.
  */
+@OptIn(InternalNavigationBarApi::class)
 @Suppress("ktlint:compose:modifier-not-used-at-root")
 @Composable
 fun FloatingNavigationBar(
@@ -299,28 +308,6 @@ fun FloatingNavigationBar(
     defaultWindowInsetsPadding: Boolean = true,
     content: @Composable () -> Unit,
 ) {
-    val bottomPaddingProvider: (() -> Dp)? = if (defaultWindowInsetsPadding) {
-        val navigationBarBottom = WindowInsets.navigationBars.only(WindowInsetsSides.Bottom).asPaddingValues().calculateBottomPadding()
-        val captionBarBottomPaddingValue = WindowInsets.captionBar.only(WindowInsetsSides.Bottom).asPaddingValues().calculateBottomPadding()
-        val animatedCaptionBarHeight = animateDpAsState(
-            targetValue = if (captionBarBottomPaddingValue > 0.dp) captionBarBottomPaddingValue else 0.dp,
-            animationSpec = tween(durationMillis = 300),
-        )
-        remember(navigationBarBottom, animatedCaptionBarHeight) {
-            {
-                val systemBottom = maxOf(navigationBarBottom, animatedCaptionBarHeight.value)
-                when {
-                    platform() == Platform.IOS -> 28.dp
-                    systemBottom <= 16.dp -> 24.dp
-                    systemBottom >= 32.dp -> systemBottom
-                    else -> 12.dp + systemBottom
-                }
-            }
-        }
-    } else {
-        null
-    }
-
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -342,22 +329,7 @@ fun FloatingNavigationBar(
         Row(
             modifier = Modifier
                 .selectableGroup()
-                .then(
-                    if (bottomPaddingProvider != null) {
-                        Modifier.layout { measurable, constraints ->
-                            val bottomPx = bottomPaddingProvider().roundToPx().coerceAtLeast(0)
-                            val placeable = measurable.measure(constraints.offset(vertical = -bottomPx))
-                            layout(
-                                constraints.constrainWidth(placeable.width),
-                                constraints.constrainHeight(placeable.height + bottomPx),
-                            ) {
-                                placeable.placeRelative(0, 0)
-                            }
-                        }
-                    } else {
-                        Modifier
-                    },
-                )
+                .then(navigationBarBottomPadding(defaultWindowInsetsPadding))
                 .defaultMinSize(minHeight = 52.dp)
                 .then(
                     if (showDivider) {
@@ -373,8 +345,8 @@ fun FloatingNavigationBar(
                 )
                 .then(
                     if (shadowElevation > 0.dp) {
-                        Modifier.dropShadow(
-                            shape = RoundedCornerShape(cornerRadius),
+                        Modifier.squircleDropShadow(
+                            cornerRadius = cornerRadius,
                             shadow = FloatingNavigationBarShadow,
                         )
                     } else {
@@ -408,6 +380,7 @@ fun FloatingNavigationBar(
  * @param colors The icon and label colors, with state opacity applied to their alpha.
  * @param badge The optional badge shown on the item's icon, typically a [Badge].
  */
+@OptIn(InternalNavigationBarApi::class)
 @Composable
 fun FloatingNavigationBarItem(
     selected: Boolean,
@@ -474,8 +447,8 @@ internal fun NavigationItemIcon(
 
 /** Contains default values used by [NavigationBar] and [NavigationBarItem]. */
 object NavigationBarDefaults {
-    /** The default item height. */
-    val ItemHeight = 64.dp
+    /** The baseline item height before adjusting for the bottom inset. */
+    val ItemHeight = 56.dp
 
     /** The default icon size. */
     val IconSize = 26.dp
@@ -486,7 +459,7 @@ object NavigationBarDefaults {
     /** The default top padding for the icon. */
     val IconTopPadding = 8.dp
 
-    /** The default bottom padding for the label. */
+    /** The maximum reduction in item height. */
     val BottomPadding = 8.dp
 
     /** The alpha value for the selected item when pressed. */
@@ -586,6 +559,10 @@ enum class NavigationBarDisplayMode {
  * A composition local to control the display mode for items in a NavigationBar.
  */
 val LocalNavigationBarDisplayMode = compositionLocalOf { NavigationBarDisplayMode.IconAndText }
+
+private val LocalNavigationBarItemCompaction = compositionLocalOf { 0.dp }
+
+private val LocalNavigationBarLabelBottomPadding = compositionLocalOf { 0.dp }
 
 /**
  * The data class for [NavigationBar].

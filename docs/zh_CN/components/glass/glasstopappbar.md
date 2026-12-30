@@ -6,6 +6,8 @@
 
 默认背景带跟随实测的标题、副标题与 `bottomContent` 高度。渐隐从底边内侧 12.dp 开始，平滑过渡到顶栏下方的 `bandOverhang` 处，保留副标题下方的遮挡，同时提供更长的渐隐尾部，不向外延伸实色段。半透明时完整渐变也位于背景层范围内，不会在滚动至完全不透明时突然多出一块。不增加前景布局高度；自定义画刷保留原有拉伸背景带行为。
 
+采用默认尺寸时，顶栏按钮距窗口顶部至少 12.dp，与 [GlassNavigationRail](./glassnavigationrail) 对齐。自定义 `buttonSize` 会改变按钮在顶栏内的垂直留白。
+
 <div style="position: relative; height: 440px; border-radius: 10px; overflow: hidden; border: 1px solid #777;">
     <iframe id="demoIframe" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: none;" src="../../../compose/index.html?id=glassTopAppBar" title="Demo" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin"></iframe>
 </div>
@@ -70,6 +72,20 @@ Scaffold(
 - 建议将 `listState.canScrollBackward` 传给 `isContentScrolled`。滚动状态控制按钮材质，也控制按滚动状态淡入淡出的背景带。省略 `isContentScrolled` 时，从 `scrollBehavior` 推导滚动状态，未传入滚动行为时视为已滚动。
 - 弹性越界也可触发按钮材质切换，以及按滚动状态淡入淡出的背景带。在 `.nestedScroll(...)` 前绑定 `overScrollVertical(onOffsetChanged = ...)`，见[越界回弹示例](/zh_CN/guide/utils#垂直越界回弹)。
 
+### 切换顶栏按钮
+
+可独立传入或移除左右备用插槽，也可用 `showAlternateButtons` 统一切换。普通控件随插槽淡入淡出。每个 `GlassIconButton` 默认以自身中心在 60% 和 100% 之间缩放，同时淡入淡出并过渡自身模糊。退场按钮在动画期间停止响应操作。
+
+```kotlin
+GlassTopAppBar(
+    title = "Library",
+    navigationIcon = { GlassIconButton(onClick = onBack) { Icon(backIcon, contentDescription = "Back") } },
+    showAlternateButtons = selecting,
+    alternateNavigationIcon = { GlassIconButton(onClick = onClose) { Icon(closeIcon, contentDescription = "Close") } },
+    alternateActions = {},
+)
+```
+
 ## 属性
 
 ### GlassTopAppBar 属性
@@ -96,10 +112,13 @@ Scaffold(
 | fill | Color | 按钮回退填充色 | GlassTopAppBarDefaults.buttonFill() | 否 |
 | stroke | EdgeStroke? | 按钮描边，null 表示不绘制 | GlassTopAppBarDefaults.buttonStroke() | 否 |
 | buttonShadow | GlassShadow? | 按钮阴影，null 表示不绘制 | GlassShadows.Regular | 否 |
-| defaultWindowInsetsPadding | Boolean | 是否添加横向刘海和导航栏内边距；顶部系统栏内边距始终添加 | true | 否 |
+| defaultWindowInsetsPadding | Boolean | 应用横向屏幕缺口和导航栏间距，并沿用侧栏的顶部安全区和最小间距。顶栏始终避让顶部系统栏 | true | 否 |
 | titleAlpha | () -> Float | 大小标题及副标题在绘制阶段使用的透明度乘数 | { 1f } | 否 |
 | navigationIcon | @Composable () -> Unit | 前导控件插槽 | {} | 否 |
 | actions | @Composable RowScope.() -> Unit | 尾部操作插槽 | {} | 否 |
+| showAlternateButtons | Boolean? | 默认按左右插槽是否非空独立切换，false 强制显示普通按钮 | null | 否 |
+| alternateNavigationIcon | (@Composable () -> Unit)? | 备用起始按钮插槽。为 null 时沿用普通插槽 | null | 否 |
+| alternateActions | (@Composable RowScope.() -> Unit)? | 备用尾部按钮插槽。为 null 时沿用普通插槽，传空插槽可隐藏尾部按钮 | null | 否 |
 | bottomContent | @Composable () -> Unit | 标题下方的内容 | {} | 否 |
 
 显式重叠状态重载额外包含一个必填参数：
@@ -119,8 +138,11 @@ Scaffold(
 | RampDistance | Dp | 阴影渐变对应的滚动距离 | 32.dp |
 | TitleBlurRadius | Dp | 标题过渡模糊半径 | 8.dp |
 | ButtonSize | Dp | 按钮直径 | 44.dp |
+| ProgressiveBlurRadius | Dp | 渐进模糊背景带的最大模糊半径 | 20.dp |
+| ProgressiveBlurOverhang | Dp | 渐进模糊背景带向顶栏下方延伸的最小距离 | 18.dp |
+| ProgressiveBlurRampDistance | Dp | 渐进模糊背景带淡入所需的滚动距离 | 48.dp |
 | PressedContentAlpha | Float | 按下时的内容透明度 | 0.6f |
-| BandOverhang | Dp | 背景带向顶栏下方延伸的距离 | 10.dp |
+| BandOverhang | Dp | 背景带向顶栏下方延伸的距离（`progressiveBlur = true` 时不小于 `ProgressiveBlurOverhang`） | 10.dp |
 
 #### 方法
 

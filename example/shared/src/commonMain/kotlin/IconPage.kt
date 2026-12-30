@@ -5,7 +5,6 @@
 
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
@@ -25,9 +24,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.computedStateOf
@@ -65,6 +66,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import component.SearchBarFake
 import component.SearchPager
+import component.groupedCardItems
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.BasicComponent
@@ -90,17 +92,17 @@ import top.yukonga.miuix.kmp.glass.GlassSearchOverlayDefaults
 import top.yukonga.miuix.kmp.glass.glassSearchBarTransition
 import top.yukonga.miuix.kmp.glass.rememberGlassSearchBarAlpha
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Close
 import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.interfaces.ExperimentalScrollBarApi
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
-import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.symbol.Symbol
 import top.yukonga.miuix.kmp.symbol.SymbolWeights
 import top.yukonga.miuix.kmp.symbol.VariableSymbol
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
+import ui.rememberSurfaceShape
 import utils.AdaptiveTopAppBar
 import utils.AllVariableSymbols
 import utils.BlurredBar
@@ -116,6 +118,7 @@ import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.milliseconds
 
 private val SearchResultVerticalPadding = 4.dp
+private val SearchSuggestions = listOf("Alarm", "Search", "Settings")
 
 private data class IconSection(
     val title: String,
@@ -129,7 +132,7 @@ private val SymbolPresetWeights = listOf(
     "Medium" to SymbolWeights.Medium,
     "Demibold" to SymbolWeights.Demibold,
 )
-private val IconCellShape = RoundedCornerShape(12.dp)
+private val IconCellCornerRadius = 12.dp
 
 private class SymbolIconCatalog(
     val symbols: List<VariableSymbol>,
@@ -195,6 +198,7 @@ fun IconsPage(
     val backdrop = rememberLayerBackdrop(backgroundColor = colorScheme.surface)
     val blurActive = appState.enableBlur && isRuntimeShaderSupported()
     val barColor = if (blurActive) Color.Transparent else colorScheme.surface
+    val iconCellShape = rememberSurfaceShape(IconCellCornerRadius)
 
     var symbolWeight by remember { mutableFloatStateOf(SymbolWeights.Regular) }
     val listState = rememberLazyListState()
@@ -439,35 +443,17 @@ fun IconsPage(
                                     modifier = Modifier,
                                 )
                             }
-                            items(
+                            groupedCardItems(
                                 count = rows.size,
                                 key = { "section_${title}_row_$it" },
-                                contentType = { "icon_row" },
-                            ) { rowIndex ->
+                                contentType = "icon_row",
+                                outerBottomPadding = if (isLastSection) 0.dp else 12.dp,
+                            ) { rowIndex, modifier ->
                                 val isFirst = rowIndex == 0
                                 val isLast = rowIndex == rows.lastIndex
                                 val rowIndices = rows[rowIndex]
                                 Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(
-                                            start = 12.dp,
-                                            end = 12.dp,
-                                            bottom = if (isLast && !isLastSection) 12.dp else 0.dp,
-                                        )
-                                        .let { mod ->
-                                            if (isFirst || isLast) {
-                                                mod.squircleClip(
-                                                    topStart = if (isFirst) 16.dp else 0.dp,
-                                                    topEnd = if (isFirst) 16.dp else 0.dp,
-                                                    bottomEnd = if (isLast) 16.dp else 0.dp,
-                                                    bottomStart = if (isLast) 16.dp else 0.dp,
-                                                )
-                                            } else {
-                                                mod
-                                            }
-                                        }
-                                        .background(colorScheme.surfaceContainer)
+                                    modifier = modifier
                                         .padding(horizontal = 6.dp)
                                         .padding(
                                             top = if (isFirst) 8.dp else 2.dp,
@@ -480,7 +466,7 @@ fun IconsPage(
                                             Column(
                                                 modifier = Modifier
                                                     .weight(1f)
-                                                    .clip(IconCellShape)
+                                                    .clip(iconCellShape)
                                                     .combinedClickable(
                                                         onClick = {
                                                             selectedIconIndex = iconIndex
@@ -584,7 +570,7 @@ fun IconsPage(
                                     Column(
                                         modifier = Modifier
                                             .weight(1f)
-                                            .clip(IconCellShape)
+                                            .clip(iconCellShape)
                                             .clickable { dialogWeight = preset }
                                             .padding(vertical = 4.dp),
                                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -627,6 +613,7 @@ fun IconsPage(
         }
         if (glassTopBar) {
             val searchListState = rememberLazyListState()
+            val queryState = rememberTextFieldState()
             val pageInsets = LocalAppPageInsets.current
             val searchBarSpace = GlassSearchOverlayDefaults.BarHeight + GlassSearchOverlayDefaults.VerticalPadding * 2
             GlassSearchOverlay(
@@ -646,7 +633,8 @@ fun IconsPage(
                 blurEnabled = appState.enableBlur,
                 horizontalInsetsModifier = Modifier.appPageHorizontalInsets(),
                 searchIcon = MiuixIcons.Symbol.Search.toImageVector(),
-                closeIcon = MiuixIcons.Symbol.Close1.toImageVector(),
+                closeIcon = MiuixIcons.Symbol.Close.toImageVector(),
+                queryState = queryState,
             ) { query ->
                 LaunchedEffect(query) {
                     if (searchListState.firstVisibleItemIndex != 0 || searchListState.firstVisibleItemScrollOffset != 0) {
@@ -671,6 +659,17 @@ fun IconsPage(
                     modifier = Modifier.fillMaxSize().appPageHorizontalInsets(),
                     contentPadding = searchContentPadding,
                 ) {
+                    if (query.isBlank()) {
+                        // The hoisted state lets a suggestion fill the input.
+                        items(SearchSuggestions) { suggestion ->
+                            Card(modifier = searchResultCardModifier) {
+                                BasicComponent(
+                                    title = suggestion,
+                                    onClick = { queryState.setTextAndPlaceCursorAtEnd(suggestion) },
+                                )
+                            }
+                        }
+                    }
                     searchResultItems(filteredIndices)
                 }
             }

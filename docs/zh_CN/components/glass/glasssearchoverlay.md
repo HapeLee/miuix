@@ -64,6 +64,31 @@ Box(Modifier.fillMaxSize()) {
 }
 ```
 
+## 设置查询内容
+
+把 `queryState` 提升到外部，即可向搜索输入框写入文本，例如用户点击某条最近搜索时：
+
+```kotlin
+val queryState = rememberTextFieldState()
+
+GlassSearchOverlay(
+    expanded = searchExpanded,
+    onDismissRequest = { searchExpanded = false },
+    queryState = queryState,
+) { query ->
+    if (query.isEmpty()) {
+        recentSearches.forEach { recent ->
+            BasicComponent(
+                title = recent,
+                onClick = { queryState.setTextAndPlaceCursorAtEnd(recent) },
+            )
+        }
+    } else {
+        // 搜索结果列表
+    }
+}
+```
+
 ## API 参考
 
 ### GlassSearchOverlay
@@ -85,7 +110,8 @@ Box(Modifier.fillMaxSize()) {
 | stroke | EdgeStroke? | GlassSearchOverlayDefaults.stroke() | 玻璃胶囊边缘描边 |
 | shadow | GlassShadow? | GlassSearchOverlayDefaults.shadow() | 玻璃胶囊外阴影 |
 | searchIcon | ImageVector | MiuixIcons.Symbol.Search.toImageVector(defaultSize = 20.dp) | 搜索框前置图标 |
-| closeIcon | ImageVector | MiuixIcons.Symbol.Close1.toImageVector() | 输入框旁的取消图标 |
+| closeIcon | ImageVector | MiuixIcons.Symbol.Close.toImageVector() | 输入框旁的取消图标 |
+| queryState | TextFieldState | rememberTextFieldState() | 搜索输入框的文本状态。提升到外部后可读取或设置查询内容（例如填入最近搜索）；`expanded` 变化时浮层会清空它 |
 | content | @Composable ColumnScope.(String) -> Unit | `{}` | 搜索结果内容，接收当前输入文本 |
 
 ### GlassSearchOverlayDefaults
@@ -95,7 +121,7 @@ Box(Modifier.fillMaxSize()) {
 | BarHeight | Dp | `44.dp` |
 | HorizontalPadding | Dp | `GlassTopAppBarDefaults.HorizontalPadding` |
 | VerticalPadding | Dp | `4.dp` |
-| ProgressiveBlurOverhang | Dp | `24.dp` |
+| ProgressiveBlurOverhang | Dp | `GlassTopAppBarDefaults.ProgressiveBlurOverhang`（`18.dp`） |
 | material() | GlassMaterial | `GlassNavigationRailDefaults.material()` |
 | stroke() | EdgeStroke? | `GlassNavigationRailDefaults.stroke()` |
 | shadow() | GlassShadow | `GlassShadows.Float` |

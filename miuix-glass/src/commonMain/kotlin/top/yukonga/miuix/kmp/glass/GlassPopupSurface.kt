@@ -1,8 +1,6 @@
 // Copyright 2026, compose-miuix-ui contributors
 // SPDX-License-Identifier: Apache-2.0
 
-@file:Suppress("ktlint:compose:multiple-emitters-check")
-
 package top.yukonga.miuix.kmp.glass
 
 import androidx.compose.foundation.background
@@ -59,6 +57,9 @@ import androidx.compose.ui.util.fastRoundToInt
 import top.yukonga.miuix.kmp.basic.verticalScrollBar
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.interfaces.ExperimentalScrollBarApi
+import top.yukonga.miuix.kmp.internal.InternalPopupApi
+import top.yukonga.miuix.kmp.internal.ProvidePopupContentInteractive
+import top.yukonga.miuix.kmp.internal.rememberInertPopupModifier
 import top.yukonga.miuix.kmp.material.EdgeStroke
 import top.yukonga.miuix.kmp.material.GlassDefaults
 import top.yukonga.miuix.kmp.material.GlassMaterial
@@ -67,6 +68,7 @@ import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.material.GlassStyle
 import top.yukonga.miuix.kmp.material.drawEdgeStroke
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
+import top.yukonga.miuix.kmp.squircle.rememberSquircleShape
 import top.yukonga.miuix.kmp.window.LocalWindowComponentFrame
 
 /**
@@ -159,8 +161,16 @@ internal fun placeGlassPopup(
     return GlassPopupPlacement(Rect(left, top, left + size.width, top + size.height), alignTop)
 }
 
+private val ConsumeInitialPointerInput: Modifier = Modifier.pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) {
+            awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+        }
+    }
+}
+
 /**
- * Shared glass popup surface with outside-tap dismissal and fixed-size content during transitions.
+ * The dismiss layer and the panel are siblings so that only the panel follows the transition.
  *
  * @param onDismissRequest Called when a tap outside should close the menu.
  * @param backdrop The [Backdrop] behind the glass. `null` uses [GlassPopupVisuals.containerColor]
@@ -178,13 +188,15 @@ internal fun placeGlassPopup(
  * @param reveal Optional opening clip, such as [popupClipReveal].
  * @param onMeasured Called with the final panel size on each measurement.
  * @param interactive Whether the panel's rows can receive input and accessibility actions.
+ * @param dismissible Whether the popup is open and intercepts outside touches for dismissal. When
+ *   `false` (closing exit animation), both the outside dismiss layer and panel pointer handlers
+ *   detach so touches pass straight through to the anchor and underlying content.
  * @param scrollable Whether rows scroll within the safe-area-constrained viewport.
  * @param content The rows.
  */
-// The full-page dismiss layer and positioned panel must be siblings in the popup host.
-@OptIn(ExperimentalScrollBarApi::class)
+@OptIn(ExperimentalScrollBarApi::class, InternalPopupApi::class)
 @Composable
-internal fun GlassPopupSurface(
+internal fun BoxScope.GlassPopupSurface(
     onDismissRequest: () -> Unit,
     backdrop: Backdrop?,
     sizing: GlassPopupSizing,
@@ -200,6 +212,7 @@ internal fun GlassPopupSurface(
     surface: (@Composable BoxScope.(GlassShape) -> Unit)? = null,
     onMeasured: ((Size) -> Unit)? = null,
     interactive: Boolean = true,
+    dismissible: Boolean = true,
     scrollable: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -213,27 +226,29 @@ internal fun GlassPopupSurface(
     }
     val windowInfo = LocalWindowInfo.current
     val hostOrigin = remember { mutableStateOf(Offset.Zero) }
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .pointerInput(Unit) {
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    down.consume()
-                    while (true) {
-                        val event = awaitPointerEvent(PointerEventPass.Initial)
-                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                        // System cancellation is a consumed up event, not an outside release.
-                        val released = change.changedToUp()
-                        change.consume()
-                        if (!change.pressed) {
-                            if (released) currentOnDismissRequest()
-                            break
+    if (dismissible) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        down.consume()
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            // System cancellation is a consumed up event, not an outside release.
+                            val released = change.changedToUp()
+                            change.consume()
+                            if (!change.pressed) {
+                                if (released) currentOnDismissRequest()
+                                break
+                            }
                         }
                     }
-                }
-            },
-    )
+                },
+        )
+    }
 
     val density = LocalDensity.current
     val shadowOutsets = remember(visuals.shadow, density) {
@@ -244,10 +259,14 @@ internal fun GlassPopupSurface(
     // animated bounds that re-measure the panel each frame.
     val intrinsics = remember { PopupIntrinsicCache() }
     val contentToken = remember(content) { Any() }
-    val shape = remember(measured) {
-        val corner = MeasuredCorner(measured)
-        GlassShape(corner, corner, corner, corner)
-    }
+    val shape = rememberSquircleShape(
+        remember(measured) {
+            val corner = MeasuredCorner(measured)
+            GlassShape(corner, corner, corner, corner)
+        },
+    )
+
+    val rowsInteractive = interactive && dismissible
 
     Layout(
         // Outside the placement modifier so it reports the host origin, not the panel offset.
@@ -275,18 +294,10 @@ internal fun GlassPopupSurface(
                 overlay()
             }
             .then(
-                if (interactive) {
-                    Modifier
+                if (!rowsInteractive && dismissible) {
+                    Modifier.clearAndSetSemantics { }.then(ConsumeInitialPointerInput)
                 } else {
                     Modifier
-                        .clearAndSetSemantics { }
-                        .pointerInput(Unit) {
-                            awaitPointerEventScope {
-                                while (true) {
-                                    awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
-                                }
-                            }
-                        }
                 },
             ),
         content = {
@@ -297,26 +308,27 @@ internal fun GlassPopupSurface(
                     GlassPopupBackground(backdrop, shape, visuals)
                 }
             }
-            GlassPopupColumn(
-                modifier = Modifier
-                    .then(
-                        if (scrollable) {
-                            val scrollState = rememberScrollState()
-                            Modifier
-                                .verticalScrollBar(
-                                    state = scrollState,
-                                    trackPadding = PaddingValues(vertical = 16.dp),
-                                    isFadeEnabled = false,
-                                    interactive = false,
-                                )
-                                .verticalScroll(scrollState)
-                        } else {
-                            Modifier
-                        },
-                    )
-                    .padding(contentPadding),
-                content = content,
-            )
+            ProvidePopupContentInteractive(interactive = dismissible) {
+                val scrollModifier = if (scrollable) {
+                    val scrollState = rememberScrollState()
+                    Modifier
+                        .verticalScrollBar(
+                            state = scrollState,
+                            trackPadding = PaddingValues(vertical = 16.dp),
+                            isFadeEnabled = false,
+                            interactive = false,
+                        )
+                        .verticalScroll(scrollState)
+                } else {
+                    Modifier
+                }
+                GlassPopupColumn(
+                    modifier = rememberInertPopupModifier(interactive = dismissible)
+                        .then(scrollModifier)
+                        .padding(contentPadding),
+                    content = content,
+                )
+            }
         },
     ) { measurables, constraints ->
         // Measure and place against the same bounds, including hosts offset by inset padding or a rail.
@@ -417,6 +429,18 @@ internal fun BoxScope.GlassPopupBackground(
                 )
             },
         ),
+    )
+}
+
+/** Reserve space for self-blur even when the surface has no shadow. */
+internal fun Density.barTransitionOutsets(shadow: GlassShadow?): LayerOutsets {
+    val bounds = popupShadowOutsets(shadow)
+    val blur = GlassMotion.NAV_HIDE_BLUR_DP.dp
+    return LayerOutsets(
+        left = bounds.left + blur,
+        top = bounds.top + blur,
+        right = bounds.right + blur,
+        bottom = bounds.bottom + blur,
     )
 }
 

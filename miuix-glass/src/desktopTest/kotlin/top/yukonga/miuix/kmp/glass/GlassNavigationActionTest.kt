@@ -5,6 +5,7 @@ package top.yukonga.miuix.kmp.glass
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -12,6 +13,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -19,6 +21,9 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalPlatformWindowInsets
+import androidx.compose.ui.platform.PlatformInsets
+import androidx.compose.ui.platform.PlatformWindowInsets
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -26,6 +31,9 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
@@ -33,7 +41,11 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import top.yukonga.miuix.kmp.basic.FloatingNavigationBar
 import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.NavigationBar
+import top.yukonga.miuix.kmp.basic.NavigationBarDisplayMode
+import top.yukonga.miuix.kmp.basic.NavigationBarItem
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
@@ -127,6 +139,77 @@ class GlassNavigationActionTest {
     }
 
     @Test
+    fun enteringSearchStaysOutsideTheLastDestination() = runComposeUiTest {
+        val show = mutableStateOf(false)
+        setContent {
+            GlassNavigationBarLayout(
+                modifier = Modifier.width(360.dp),
+                trailingAction = if (show.value) {
+                    { Box(Modifier.size(54.dp).testTag("search")) }
+                } else {
+                    null
+                },
+            ) {
+                Box(Modifier.size(360.dp, 54.dp).testTag("capsule"))
+            }
+        }
+        mainClock.autoAdvance = false
+        runOnIdle { show.value = true }
+        var sawPartialButton = false
+        repeat(24) {
+            mainClock.advanceTimeByFrame()
+            val capsule = onNodeWithTag("capsule").fetchSemanticsNode().boundsInRoot
+            val search = onNodeWithTag("search")
+            if (!search.isDisplayed()) return@repeat
+            val button = search.fetchSemanticsNode().boundsInRoot
+            if (button.width > 0f) {
+                assertTrue(button.left >= capsule.right, "Search overlaps the capsule: $button, $capsule")
+                if (button.width < with(density) { 54.dp.toPx() } - 1f) sawPartialButton = true
+            }
+        }
+        assertTrue(sawPartialButton)
+    }
+
+    @Test
+    fun trailingSearchButtonGrowsFromItsCenter() = assertSearchButtonEntry(LayoutDirection.Ltr)
+
+    @Test
+    fun trailingSearchButtonGrowsFromItsCenterInRtl() = assertSearchButtonEntry(LayoutDirection.Rtl)
+
+    private fun assertSearchButtonEntry(direction: LayoutDirection) = runComposeUiTest {
+        val showSearch = mutableStateOf(false)
+        setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides direction) {
+                GlassNavigationBarLayout(
+                    modifier = Modifier.width(600.dp),
+                    capsuleMaxWidth = 344.dp,
+                    trailingAction = if (showSearch.value) {
+                        { Box(Modifier.size(54.dp).testTag("search")) }
+                    } else {
+                        null
+                    },
+                ) {
+                    Box(Modifier.size(600.dp, 54.dp))
+                }
+            }
+        }
+
+        val fullWidth = with(density) { 54.dp.toPx() }
+        val search = onNodeWithTag("search")
+        mainClock.autoAdvance = false
+        runOnIdle { showSearch.value = true }
+        mainClock.advanceTimeBy(48)
+        val entering = search.fetchSemanticsNode().boundsInRoot
+        assertTrue(entering.width > 0f && entering.width < fullWidth * 0.6f)
+
+        mainClock.advanceTimeBy(500)
+        val settled = search.fetchSemanticsNode().boundsInRoot
+        assertEquals(fullWidth, settled.width, 1f)
+        assertEquals(settled.center.x, entering.center.x, 1f)
+        assertEquals(settled.center.y, entering.center.y, 1f)
+    }
+
+    @Test
     fun windowInsetPaddingMovesTheWholeGroupWithoutStretchingItsSurfaces() = runComposeUiTest {
         val applyInsets = mutableStateOf(true)
         setContent {
@@ -168,6 +251,97 @@ class GlassNavigationActionTest {
         assertEquals(bareBar.center.y, bareAction.center.y, 1f)
         assertEquals(insetBar.size, bareBar.size)
         assertEquals(insetAction.size, bareAction.size)
+    }
+
+    @OptIn(InternalComposeUiApi::class)
+    @Test
+    fun navigationBarStylesApplySystemInsetAndFloatingMinimumGap() = runComposeUiTest {
+        val navigationBottom = mutableIntStateOf(0)
+        val cutoutBottom = mutableIntStateOf(0)
+        val captionBottom = mutableIntStateOf(0)
+        val applyInsets = mutableStateOf(true)
+        val insets = object : PlatformWindowInsets {
+            override val navigationBars = PlatformInsets(getBottom = { navigationBottom.intValue })
+            override val displayCutout = PlatformInsets(getBottom = { cutoutBottom.intValue })
+            override val captionBar = PlatformInsets(getBottom = { captionBottom.intValue })
+        }
+        setContent {
+            CompositionLocalProvider(LocalPlatformWindowInsets provides insets) {
+                DialogTestHost {
+                    Column {
+                        Box(Modifier.size(300.dp, 120.dp).testTag("docked-scene"), contentAlignment = Alignment.BottomCenter) {
+                            NavigationBar(
+                                defaultWindowInsetsPadding = applyInsets.value,
+                                mode = NavigationBarDisplayMode.IconOnly,
+                            ) {
+                                NavigationBarItem(
+                                    selected = true,
+                                    onClick = {},
+                                    icon = MiuixIcons.Symbol.Search.toImageVector(),
+                                    label = "Home",
+                                    modifier = Modifier.testTag("docked-bar-content"),
+                                )
+                            }
+                        }
+                        Box(Modifier.size(300.dp, 120.dp).testTag("original-scene"), contentAlignment = Alignment.BottomCenter) {
+                            FloatingNavigationBar(defaultWindowInsetsPadding = applyInsets.value) {
+                                Box(Modifier.size(64.dp).testTag("original-bar"))
+                            }
+                        }
+                        Box(Modifier.size(300.dp, 120.dp).testTag("glass-scene"), contentAlignment = Alignment.BottomCenter) {
+                            GlassNavigationBar(
+                                items = listOf(GlassNavigationItem(MiuixIcons.Symbol.Search.toImageVector(), "Home")),
+                                selectedIndex = 0,
+                                onSelect = {},
+                                backdrop = null,
+                                defaultWindowInsetsPadding = applyInsets.value,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        fun assertGaps(expected: Int, itemHeight: Int, dockedExpected: Int = expected) {
+            val dockedBounds = onNodeWithTag("docked-bar-content").fetchSemanticsNode().boundsInRoot
+            assertEquals(itemHeight.toFloat(), dockedBounds.height, 0.5f, "Docked navigation item height")
+            val dockedSceneBottom = onNodeWithTag("docked-scene").fetchSemanticsNode().boundsInRoot.bottom
+            assertEquals(dockedExpected.toFloat(), dockedSceneBottom - dockedBounds.bottom, 0.5f, "Docked navigation bar gap")
+
+            val originalBottom = onNodeWithTag("original-bar").fetchSemanticsNode().boundsInRoot.bottom
+            val originalSceneBottom = onNodeWithTag("original-scene").fetchSemanticsNode().boundsInRoot.bottom
+            assertEquals(expected.toFloat(), originalSceneBottom - originalBottom, 0.5f, "Original navigation bar gap")
+
+            val glassBottom = onNode(
+                SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup) and
+                    hasAnyAncestor(hasTestTag("glass-scene")),
+            ).fetchSemanticsNode().boundsInRoot.bottom
+            val glassSceneBottom = onNodeWithTag("glass-scene").fetchSemanticsNode().boundsInRoot.bottom
+            assertEquals(expected.toFloat(), glassSceneBottom - glassBottom, 0.5f, "Glass navigation bar gap")
+        }
+
+        for ((systemBottom, expectedGap, itemHeight) in listOf(
+            Triple(0.dp, 21.dp, 56.dp),
+            Triple(20.dp, 21.dp, 56.dp),
+            Triple(21.dp, 21.dp, 56.dp),
+            Triple(24.dp, 24.dp, 53.dp),
+            Triple(29.dp, 29.dp, 48.dp),
+        )) {
+            runOnIdle { navigationBottom.intValue = with(density) { systemBottom.roundToPx() } }
+            // Docked bars have no minimum gap; floating bars fall back to 21 dp without a screen corner radius.
+            with(density) { assertGaps(expectedGap.roundToPx(), itemHeight.roundToPx(), systemBottom.roundToPx()) }
+        }
+
+        val cutout = with(density) { 34.dp.roundToPx() }
+        runOnIdle { cutoutBottom.intValue = cutout }
+        assertGaps(cutout, with(density) { 48.dp.roundToPx() })
+
+        val caption = with(density) { 40.dp.roundToPx() }
+        runOnIdle { captionBottom.intValue = caption }
+        assertGaps(caption, with(density) { 48.dp.roundToPx() })
+
+        runOnIdle { applyInsets.value = false }
+        assertGaps(0, with(density) { 56.dp.roundToPx() })
     }
 
     @Test

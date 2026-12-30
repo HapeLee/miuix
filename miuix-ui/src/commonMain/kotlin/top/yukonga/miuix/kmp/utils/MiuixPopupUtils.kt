@@ -17,9 +17,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.ime
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -28,17 +26,19 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
@@ -66,6 +66,7 @@ class MiuixPopupUtils {
         var exitTransition by mutableStateOf<ExitTransition?>(null)
         var enableWindowDim by mutableStateOf(true)
         var enableBackHandler by mutableStateOf(true)
+        var enableTouchBlocking by mutableStateOf(true)
         var dimEnterTransition by mutableStateOf<EnterTransition?>(null)
         var dimExitTransition by mutableStateOf<ExitTransition?>(null)
         var content by mutableStateOf<@Composable () -> Unit>({})
@@ -99,6 +100,20 @@ class MiuixPopupUtils {
             fadeIn(animationSpec = tween(300, easing = SinOutEasing))
         private val PopupDimExit: ExitTransition =
             fadeOut(animationSpec = tween(150, easing = SinOutEasing))
+
+        private val ConsumeAllPointerInput: Modifier = Modifier.pointerInput(Unit) {
+            awaitPointerEventScope {
+                while (true) {
+                    val event = awaitPointerEvent()
+                    var i = 0
+                    val n = event.changes.size
+                    while (i < n) {
+                        event.changes[i].consume()
+                        i++
+                    }
+                }
+            }
+        }
 
         @Composable
         private fun rememberDefaultDialogEnterTransition(largeScreen: Boolean): EnterTransition = remember(largeScreen) {
@@ -187,8 +202,10 @@ class MiuixPopupUtils {
                 LocalDialogStates.current
             }
 
-            val state = remember(visible) {
-                DialogState(showState = visible, zIndex = nextZIndex++)
+            val state = remember(visible, dialogStates) {
+                Snapshot.withoutReadObservation {
+                    dialogStates.firstOrNull { it.showState === visible }
+                } ?: DialogState(showState = visible, zIndex = nextZIndex++)
             }
 
             val latestEnter by rememberUpdatedState(enterTransition)
@@ -238,11 +255,14 @@ class MiuixPopupUtils {
          * @param enterTransition Optional, custom enter animation for popup content.
          * @param exitTransition Optional, custom exit animation for popup content.
          * @param enableWindowDim Whether to dim the window behind the popup.
+         * @param enableBackHandler Whether to intercept back events while the popup is visible.
          * @param dimEnterTransition Optional, custom enter animation for dim layer.
          * @param dimExitTransition Optional, custom exit animation for dim layer.
          * @param renderInRootScaffold Whether to render the popup in the root (outermost) [Scaffold].
          *   When true (default), the popup covers the full screen. When false, it renders within the
          *   current [Scaffold]'s bounds.
+         * @param enableTouchBlocking Whether the popup's backdrop layer consumes touches behind the
+         *   popup. Set to `false` during exit animations to let touches pass through immediately.
          * @param content The [Composable] content of the popup.
          */
         @Composable
@@ -255,6 +275,7 @@ class MiuixPopupUtils {
             dimEnterTransition: EnterTransition? = null,
             dimExitTransition: ExitTransition? = null,
             renderInRootScaffold: Boolean = true,
+            enableTouchBlocking: Boolean = true,
             content: (@Composable () -> Unit)? = null,
         ) {
             if (content == null) {
@@ -268,14 +289,17 @@ class MiuixPopupUtils {
                 LocalPopupStates.current
             }
 
-            val state = remember(visible) {
-                PopupState(showState = visible, zIndex = nextZIndex++)
+            val state = remember(visible, popupStates) {
+                Snapshot.withoutReadObservation {
+                    popupStates.firstOrNull { it.showState === visible }
+                } ?: PopupState(showState = visible, zIndex = nextZIndex++)
             }
 
             val latestEnter by rememberUpdatedState(enterTransition)
             val latestExit by rememberUpdatedState(exitTransition)
             val latestEnableDim by rememberUpdatedState(enableWindowDim)
             val latestEnableBackHandler by rememberUpdatedState(enableBackHandler)
+            val latestEnableTouchBlocking by rememberUpdatedState(enableTouchBlocking)
             val latestDimEnter by rememberUpdatedState(dimEnterTransition)
             val latestDimExit by rememberUpdatedState(dimExitTransition)
             val latestContent by rememberUpdatedState(content)
@@ -285,6 +309,7 @@ class MiuixPopupUtils {
                 state.exitTransition = latestExit
                 state.enableWindowDim = latestEnableDim
                 state.enableBackHandler = latestEnableBackHandler
+                state.enableTouchBlocking = latestEnableTouchBlocking
                 state.dimEnterTransition = latestDimEnter
                 state.dimExitTransition = latestDimExit
                 state.content = latestContent
@@ -316,9 +341,10 @@ class MiuixPopupUtils {
             val visibleState = remember { MutableTransitionState(false) }
             var pendingOpen by remember { mutableStateOf(false) }
             var lastTarget by remember { mutableStateOf(false) }
+            val contentMounted = remember { booleanArrayOf(false) }
+            val hasFocus = remember { booleanArrayOf(false) }
             val keyboardController = LocalSoftwareKeyboardController.current
-            val density = LocalDensity.current
-            val imeInsets = WindowInsets.ime
+            val dialogStates = LocalDialogStates.current
 
             LaunchedEffect(dialogState.showState.value) {
                 val newTarget = dialogState.showState.value
@@ -329,11 +355,14 @@ class MiuixPopupUtils {
                         visibleState.targetState = true
                     }
                 } else {
-                    if (imeInsets.getBottom(density) > 0) {
+                    if (hasFocus[0]) {
                         keyboardController?.hide()
                     }
                     pendingOpen = false
                     visibleState.targetState = false
+                    if (!contentMounted[0] && !visibleState.currentState && visibleState.isIdle) {
+                        dialogStates.removeAll { it.showState === dialogState.showState }
+                    }
                 }
                 lastTarget = newTarget
             }
@@ -343,7 +372,6 @@ class MiuixPopupUtils {
                     visibleState.targetState = true
                 }
             }
-            val dialogStates = LocalDialogStates.current
 
             val effectiveLargeScreen = largeScreen && dialogState.enableAutoLargeScreen
 
@@ -361,19 +389,7 @@ class MiuixPopupUtils {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .pointerInput(Unit) {
-                                    awaitPointerEventScope {
-                                        while (true) {
-                                            val event = awaitPointerEvent()
-                                            var i = 0
-                                            val n = event.changes.size
-                                            while (i < n) {
-                                                event.changes[i].consume()
-                                                i++
-                                            }
-                                        }
-                                    }
-                                }
+                                .then(ConsumeAllPointerInput)
                                 .drawBehind {
                                     val alpha = dimAlphaState?.value?.coerceIn(0f, 1f) ?: 1f
                                     drawRect(baseColor.copy(alpha = baseColor.alpha * alpha))
@@ -390,19 +406,7 @@ class MiuixPopupUtils {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .pointerInput(Unit) {
-                                    awaitPointerEventScope {
-                                        while (true) {
-                                            val event = awaitPointerEvent()
-                                            var i = 0
-                                            val n = event.changes.size
-                                            while (i < n) {
-                                                event.changes[i].consume()
-                                                i++
-                                            }
-                                        }
-                                    }
-                                },
+                                .then(ConsumeAllPointerInput),
                         )
                     }
                 }
@@ -413,11 +417,21 @@ class MiuixPopupUtils {
                     enter = dialogState.enterTransition ?: rememberDefaultDialogEnterTransition(effectiveLargeScreen),
                     exit = dialogState.exitTransition ?: rememberDefaultDialogExitTransition(effectiveLargeScreen),
                 ) {
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        dialogState.content()
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .onFocusChanged { hasFocus[0] = it.hasFocus },
+                    ) {
+                        // Defer insertion via movableContentOf until caller slots finish recomposing,
+                        // preventing stale lambda captures on the opening frame.
+                        val content = remember(dialogState) { movableContentOf { dialogState.content() } }
+                        content()
                     }
                     DisposableEffect(dialogState.showState) {
+                        contentMounted[0] = true
                         onDispose {
+                            contentMounted[0] = false
+                            hasFocus[0] = false
                             if (!dialogState.showState.value) {
                                 dialogState.onDismissFinished?.invoke()
                                 dialogStates.removeAll { it.showState === dialogState.showState }
@@ -436,6 +450,8 @@ class MiuixPopupUtils {
             val visibleState = remember { MutableTransitionState(false) }
             var pendingOpen by remember { mutableStateOf(false) }
             var lastTarget by remember { mutableStateOf(false) }
+            val contentMounted = remember { booleanArrayOf(false) }
+            val popupStates = LocalPopupStates.current
             LaunchedEffect(popupState.showState.value) {
                 val newTarget = popupState.showState.value
                 if (newTarget) {
@@ -447,6 +463,9 @@ class MiuixPopupUtils {
                 } else {
                     pendingOpen = false
                     visibleState.targetState = false
+                    if (!contentMounted[0] && !visibleState.currentState && visibleState.isIdle) {
+                        popupStates.removeAll { it.showState === popupState.showState }
+                    }
                 }
                 lastTarget = newTarget
             }
@@ -456,7 +475,6 @@ class MiuixPopupUtils {
                     visibleState.targetState = true
                 }
             }
-            val popupStates = LocalPopupStates.current
 
             Box(modifier = Modifier.fillMaxSize()) {
                 if (popupState.enableWindowDim) {
@@ -469,23 +487,11 @@ class MiuixPopupUtils {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .pointerInput(Unit) {
-                                    awaitPointerEventScope {
-                                        while (true) {
-                                            val event = awaitPointerEvent()
-                                            var i = 0
-                                            val n = event.changes.size
-                                            while (i < n) {
-                                                event.changes[i].consume()
-                                                i++
-                                            }
-                                        }
-                                    }
-                                }
+                                .then(if (popupState.enableTouchBlocking) ConsumeAllPointerInput else Modifier)
                                 .background(MiuixTheme.colorScheme.windowDimming),
                         )
                     }
-                } else {
+                } else if (popupState.enableTouchBlocking) {
                     AnimatedVisibility(
                         visibleState = visibleState,
                         modifier = Modifier.zIndex(popupState.zIndex - 0.002f),
@@ -495,19 +501,7 @@ class MiuixPopupUtils {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .pointerInput(Unit) {
-                                    awaitPointerEventScope {
-                                        while (true) {
-                                            val event = awaitPointerEvent()
-                                            var i = 0
-                                            val n = event.changes.size
-                                            while (i < n) {
-                                                event.changes[i].consume()
-                                                i++
-                                            }
-                                        }
-                                    }
-                                },
+                                .then(ConsumeAllPointerInput),
                         )
                     }
                 }
@@ -519,10 +513,14 @@ class MiuixPopupUtils {
                     exit = popupState.exitTransition ?: rememberDefaultPopupExitTransition(),
                 ) {
                     Box(modifier = Modifier.fillMaxSize()) {
-                        popupState.content()
+                        // Defer insertion until caller slots finish recomposing; see DialogEntry.
+                        val content = remember(popupState) { movableContentOf { popupState.content() } }
+                        content()
                     }
                     DisposableEffect(popupState.showState) {
+                        contentMounted[0] = true
                         onDispose {
+                            contentMounted[0] = false
                             if (!popupState.showState.value) {
                                 popupStates.removeAll { it.showState === popupState.showState }
                             }

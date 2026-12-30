@@ -3,39 +3,45 @@
 
 package top.yukonga.miuix.kmp.material.agsl
 
-/**
- * AGSL fragments shared by the material shaders. Both are written against the same uniforms —
- * `in_size`, `in_radii` (top-left, top-right, bottom-right, bottom-left) and `in_smoothing` — so one
- * shader can include either or both.
- */
-object MaterialAgsl {
-    /** Continuous-corner tile size as a multiple of the corner radius. */
-    private const val TILE_SCALE = 1.5286649465560913f
+import top.yukonga.miuix.kmp.material.GlassShape
+import top.yukonga.miuix.kmp.material.internal.InternalGraphicsResourceApi
+import top.yukonga.miuix.kmp.material.setGlassSilhouetteUniforms
 
+/** AGSL fragments shared by the material shaders. */
+object MaterialAgsl {
+    private const val TILE_SCALE = 1.5286649465560913f
     private const val FIT_4 = -0.7391197269f
     private const val FIT_3 = 2.4034927648f
     private const val FIT_2 = -2.4907319173f
     private const val FIT_1 = 0.4768708960f
     private const val FIT_0 = 0.4747847594f
-
-    /** Minimum continuous-corner radius; smaller radii use circular corners. */
     private const val MIN_SUPERCIRCLE_RADIUS = 0.5f
 
+    private const val SILHOUETTE_UNIFORMS = """uniform float2 in_size;         // component size
+uniform float4 in_radii;        // topLeft, topRight, bottomRight, bottomLeft
+uniform float in_smoothing;     // 0 = circular corner, 1 = continuous corner"""
+
+    private const val ROUNDED_BOX_SDF = """float roundedBoxSdf(float2 p, float2 b, float r) {
+    float2 d = p - b + r;
+    return min(max(d.x, d.y), 0.0) + length(max(d, float2(0.0))) - r;
+}"""
+
+    private const val PICK_RADIUS = """float pickRadius(float2 local, float2 b) {
+    float top = (local.x < b.x) ? in_radii.x : in_radii.y;
+    float bottom = (local.x < b.x) ? in_radii.w : in_radii.z;
+    return min((local.y < b.y) ? top : bottom, min(b.x, b.y));
+}"""
+
     /**
-     * Silhouette distance field: a rounded box whose corners can turn continuous.
+     * Silhouette distance field for the original rounded box and continuous corner blend.
      *
      * Provides `roundedBoxSdf`, `supercircleSdf`, `pickRadius`, `sdfShape` and `silhouetteSdf`
      * (negative inside the shape).
      */
     val SilhouetteSdf: String = """
-uniform float2 in_size;         // component size
-uniform float4 in_radii;        // topLeft, topRight, bottomRight, bottomLeft
-uniform float in_smoothing;     // 0 = circular corner, 1 = continuous corner
+$SILHOUETTE_UNIFORMS
 
-float roundedBoxSdf(float2 p, float2 b, float r) {
-    float2 d = p - b + r;
-    return min(max(d.x, d.y), 0.0) + length(max(d, float2(0.0))) - r;
-}
+$ROUNDED_BOX_SDF
 
 float supercircleSdf(float2 off, float tile) {
     float2 q = max(float2(0.0), (float2(tile) + off) / tile);
@@ -47,11 +53,7 @@ float supercircleSdf(float2 off, float tile) {
     return min(max(tile + off.x, tile + off.y), 0.0) + tile * (distBase - 1.0);
 }
 
-float pickRadius(float2 local, float2 b) {
-    float top = (local.x < b.x) ? in_radii.x : in_radii.y;
-    float bottom = (local.x < b.x) ? in_radii.w : in_radii.z;
-    return min((local.y < b.y) ? top : bottom, min(b.x, b.y));
-}
+$PICK_RADIUS
 
 float sdfShape(float2 p, float2 b, float r) {
     float box = roundedBoxSdf(p, b, r);
@@ -67,6 +69,53 @@ float sdfShape(float2 p, float2 b, float r) {
 float silhouetteSdf(float2 local) {
     float2 b = in_size * 0.5;
     return sdfShape(abs(local - b), b, pickRadius(local, b));
+}
+"""
+
+    /**
+     * Provides `silhouetteSdf(float2 local)` for the corner profile underlying [GlassShape].
+     * Coordinates are relative to the component's top-left. The field is negative inside, zero
+     * on the contour, and positive outside. Distances for smoothed corners are approximate.
+     *
+     * Bind the uniforms with [setGlassSilhouetteUniforms]. Use this fragment instead of
+     * [SilhouetteSdf], not alongside it: both define `silhouetteSdf`.
+     */
+    val GlassSilhouetteSdf: String = """
+$SILHOUETTE_UNIFORMS
+uniform float4 in_topLeft;
+uniform float4 in_topRight;
+uniform float4 in_bottomRight;
+uniform float4 in_bottomLeft;
+
+$ROUNDED_BOX_SDF
+
+$PICK_RADIUS
+
+float silhouetteSdf(float2 local) {
+    float2 b = in_size * 0.5;
+    if (in_smoothing == 0.0) return roundedBoxSdf(abs(local - b), b, pickRadius(local, b));
+    bool left = local.x < b.x;
+    bool top = local.y < b.y;
+    float4 corner = top ? (left ? in_topLeft : in_topRight) : (left ? in_bottomLeft : in_bottomRight);
+    float2 edgeDistance = min(local, in_size - local);
+    float box = -min(edgeDistance.x, edgeDistance.y);
+    if (edgeDistance.x >= corner.x || edgeDistance.y >= corner.y) return box;
+    if (max(edgeDistance.x, edgeDistance.y) < 0.0) box = length(edgeDistance);
+    if (corner.x <= 0.0) return box;
+    // Take the square root of the implicit field before subtracting one. The contour is
+    // unchanged, and for circular corners the gradient normalization is then exact.
+    float2 q = 1.0 - max(edgeDistance, float2(0.0)) / corner.xy;
+    float2 halfExcess = corner.zw * 0.5;
+    float2 power = pow(max(q, float2(1e-10)), halfExcess);
+    float2 slope = ((1.0 + halfExcess) * power) / corner.xy;
+    // Extend each term linearly past its side, before taking the length. This preserves the
+    // value and slope at the side and still recovers the circle beyond both sides at zero excess.
+    float2 terms = q * power + max(-edgeDistance, float2(0.0)) * slope;
+    float radial = length(terms);
+    if (radial == 0.0) return box;
+    float d = (radial - 1.0) / length((terms / radial) * slope);
+    // The enclosing box bounds both interior depth at the tangent and exterior shadow reach.
+    return max(d, box);
 }
 """
 
@@ -178,5 +227,26 @@ float rimLighten(float3 normal, float4 lightDir, float2 amounts, float3 color) {
 // The closed-form slope runs to the thousands at the silhouette, which stands the normal on end and
 // hands both lights everything they can take. The cap keeps the highlight a hairline.
 const float kMaxBevelSlope = 1.7;
+"""
+
+    /**
+     * Achromatic triangular-PDF hash dither in premultiplied colour space.
+     *
+     * Provides `applyHashDither(half4 color, float2 xy, float coeff)`. Applies the same scalar
+     * triangular offset in `[-coeff, +coeff]` across R/G/B so neutral surfaces never pick up
+     * chromatic speckles.
+     */
+    @InternalGraphicsResourceApi
+    val HashDither: String = """
+half4 applyHashDither(half4 color, float2 xy, float coeff) {
+    if (color.a > 0.001) {
+        float3 p3 = fract(float3(xy.xyx) * float3(0.1031, 0.1030, 0.0973));
+        p3 += dot(p3, p3.yxz + 33.33);
+        float2 h = fract((p3.xx + p3.yz) * p3.zy);
+        half d = half((h.x + h.y - 1.0) * coeff * float(color.a));
+        color.rgb = clamp(color.rgb + d, half3(0.0), half3(color.a));
+    }
+    return color;
+}
 """
 }

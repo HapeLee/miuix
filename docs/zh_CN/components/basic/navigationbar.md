@@ -115,7 +115,7 @@ NavigationBar {
 | modifier                   | Modifier                | 应用于导航栏的修饰符       | Modifier                              | 否       |
 | color                      | Color                   | 导航栏背景颜色             | MiuixTheme.colorScheme.surface        | 否       |
 | showDivider                | Boolean                 | 是否显示顶部分割线         | true                                  | 否       |
-| defaultWindowInsetsPadding | Boolean                 | 是否应用默认窗口嵌入边距   | true                                  | 否       |
+| defaultWindowInsetsPadding | Boolean                 | 是否应用窗口嵌入边距及基于屏幕圆角的底部间距，见[处理窗口边距](#处理窗口边距) | true                                  | 否       |
 | mode                       | NavigationBarDisplayMode   | 导航项的显示模式           | NavigationBarDisplayMode.IconAndText     | 否       |
 | content                    | @Composable RowScope.() | 导航栏的内容               | -                                     | 是       |
 
@@ -143,7 +143,7 @@ NavigationBar {
 | horizontalOutSidePadding   | Dp                        | 导航栏外部的水平内边距             | FloatingNavigationBarDefaults.HorizontalOutSidePadding | 否       |
 | shadowElevation            | Dp                        | 导航栏的阴影高度                   | FloatingNavigationBarDefaults.ShadowElevation          | 否       |
 | showDivider                | Boolean                   | 是否显示导航栏周围的分割线         | false                                   | 否       |
-| defaultWindowInsetsPadding | Boolean                   | 是否应用默认窗口嵌入边距           | true                                    | 否       |
+| defaultWindowInsetsPadding | Boolean                   | 是否应用窗口嵌入边距及基于屏幕圆角的底部间距，见[处理窗口边距](#处理窗口边距) | true                                    | 否       |
 | content                    | @Composable () -> Unit    | 导航栏的内容                       | -                                       | 是       |
 
 ### FloatingNavigationBarItem 属性
@@ -167,11 +167,11 @@ NavigationBarDefaults 对象提供了 NavigationBar 和 NavigationBarItem 组件
 
 | 常量名                 | 类型     | 说明                       | 默认值 |
 | ---------------------- | -------- | -------------------------- | ------ |
-| ItemHeight             | Dp       | 项目高度                   | 64.dp  |
+| ItemHeight             | Dp       | 导航项的基准高度           | 56.dp  |
 | IconSize               | Dp       | 图标尺寸                   | 26.dp  |
 | LabelFontSize          | TextUnit | 标签字号                   | 12.sp  |
 | IconTopPadding         | Dp       | 图标顶部内边距             | 8.dp   |
-| BottomPadding          | Dp       | 标签底部内边距             | 8.dp   |
+| BottomPadding          | Dp       | 导航项高度最多可缩减的量   | 8.dp   |
 | SelectedPressedAlpha   | Float    | 选中项按压时的透明度       | 0.5f   |
 | UnselectedPressedAlpha | Float    | 未选中项按压时的透明度     | 0.6f   |
 | UnselectedAlpha        | Float    | 未选中项的透明度           | 0.4f   |
@@ -236,6 +236,17 @@ NavigationBar(
 ```
 
 #### 处理窗口边距
+
+`defaultWindowInsetsPadding = true`（默认）时，底栏底部间距取系统底部嵌入边距（导航栏、显示挖孔或标题栏）与基于屏幕圆角半径 `R` 的最小间距中的较大值：
+
+| 组件                  | 最小底部间距                         | `R` 未知或为 0     |
+| --------------------- | ------------------------------------ | ------------------ |
+| NavigationBar         | `min(R × 0.25, 21.dp)`               | 无，贴底显示       |
+| FloatingNavigationBar | `(R × 0.38).coerceIn(12.dp, 28.dp)`  | 21.dp              |
+
+Android 会读取屏幕圆角半径。圆角半径未知或为 0 时，`NavigationBar` 不增加最小间距，`FloatingNavigationBar` 使用 21.dp。`NavigationBar` 会在标签下保留至少 `IconTopPadding` 的空间，并在底部嵌入边距超过 21.dp 时将导航项最多缩减 `BottomPadding`。
+
+设置 `defaultWindowInsetsPadding = false` 可自行处理窗口边距，此时以上规则均不生效：
 
 ```kotlin
 NavigationBar(

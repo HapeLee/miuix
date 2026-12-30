@@ -30,6 +30,7 @@ import top.yukonga.miuix.kmp.material.GlassMaterials
 import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.material.drawEdgeStroke
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
+import top.yukonga.miuix.kmp.squircle.rememberSquircleShape
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** Default values for [GlassBottomSheet] and [glassBottomSheetSurface]. */
@@ -40,10 +41,10 @@ object GlassBottomSheetDefaults {
     val InsideMargin: DpSize = DpSize(12.dp, 0.dp)
 
     /** Maximum blur radius of the progressive header band. */
-    val ProgressiveBlurRadius: Dp = 32.dp
+    val ProgressiveBlurRadius: Dp = 20.dp
 
     /** Extension of the progressive header band below the title row. */
-    val ProgressiveBlurOverhang: Dp = 24.dp
+    val ProgressiveBlurOverhang: Dp = 18.dp
 
     /** Diameter of the glass pill behind a bottom-sheet header button. */
     val ButtonSize: Dp = 44.dp
@@ -114,9 +115,7 @@ fun glassBottomSheetSurface(
     containerColor: Color = GlassBottomSheetDefaults.containerColor(),
 ): @Composable BottomSheetSurfaceScope.() -> Modifier = {
     val panel = glassBottomSheetPanelSurface(backdrop, material, containerColor).invoke(this)
-    val shape = remember(cornerRadius) {
-        GlassShape(topStart = cornerRadius, topEnd = cornerRadius, bottomEnd = 0.dp, bottomStart = 0.dp)
-    }
+    val shape = rememberBottomSheetShape(cornerRadius)
     panel.glassBottomSheetEdgeStroke(shape = shape, stroke = stroke, isOverscroll = isOverscroll)
 }
 
@@ -131,9 +130,7 @@ internal fun glassBottomSheetPanelSurface(
     } else {
         null
     }
-    val shape = remember(cornerRadius) {
-        GlassShape(topStart = cornerRadius, topEnd = cornerRadius, bottomEnd = 0.dp, bottomStart = 0.dp)
-    }
+    val shape = rememberBottomSheetShape(cornerRadius)
     Modifier.glassPanel(
         backdrop = effectiveBackdrop,
         shape = shape,
@@ -141,7 +138,7 @@ internal fun glassBottomSheetPanelSurface(
         stroke = null,
         shadow = null,
         shading = false,
-        fallback = if (effectiveBackdrop == null) Modifier.clip(shape).background(containerColor) else null,
+        fallback = if (effectiveBackdrop == null) Modifier.background(containerColor) else null,
     )
 }
 
@@ -149,13 +146,18 @@ internal fun glassBottomSheetPanelSurface(
 internal fun glassBottomSheetForegroundSurface(
     stroke: EdgeStroke? = GlassBottomSheetDefaults.stroke(),
 ): @Composable BottomSheetSurfaceScope.() -> Modifier = {
-    val shape = remember(cornerRadius) {
-        GlassShape(topStart = cornerRadius, topEnd = cornerRadius, bottomEnd = 0.dp, bottomStart = 0.dp)
-    }
+    val shape = rememberBottomSheetShape(cornerRadius)
     Modifier
         .clip(shape)
         .glassBottomSheetEdgeStroke(shape = shape, stroke = stroke, isOverscroll = isOverscroll)
 }
+
+@Composable
+private fun rememberBottomSheetShape(cornerRadius: Dp): GlassShape = rememberSquircleShape(
+    remember(cornerRadius) {
+        GlassShape(topStart = cornerRadius, topEnd = cornerRadius, bottomEnd = 0.dp, bottomStart = 0.dp)
+    },
+)
 
 private fun Modifier.glassBottomSheetEdgeStroke(
     shape: GlassShape,

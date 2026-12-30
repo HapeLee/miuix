@@ -32,9 +32,10 @@ assert "$" not in BASE91_ALPHABET
 assert "\\" not in BASE91_ALPHABET
 
 FONT_SPECS = [
-    ("Core", "misymbol_vf.ttf"),
-    ("Content", "HyperOSSymbols-Content-RegularVF.ttf"),
-    ("Layout", "HyperOSSymbols-LayoutVF.ttf"),
+    ("Core", "misymbol_vf.ttf", "default"),
+    ("Content", "HyperOSSymbols-Content-RegularVF.ttf", "default"),
+    ("Content", "HyperOSSymbols-Content-SecondaryVF.ttf", "secondary"),
+    ("Layout", "HyperOSSymbols-LayoutVF.ttf", "default"),
 ]
 
 
@@ -101,24 +102,273 @@ RAW_NAME_FIXES: dict[str, str] = {
     "xiaomin_listen_surface": "xiaomi_listen_surface",
     "mark_ras_unread": "mark_as_unread",
     "battery_new_1000_Charging_on_surface": "battery_new_100_charging_on_surface",
+    "arrow_down": "down",
+    "arrow_up": "up",
 }
 
 BASE_NAME_FIXES: dict[str, str] = {
     "KeyboardMouseKeyboardMouseSharing": "KeyboardMouseSharing",
     "SusceptibleVerySusceptibleToCold": "VerySusceptibleToCold",
+    "Flashlight": "FlashlightFill",
+    "SelfieLine1": "Selfie",
+    "WeatherForecastPlay": "StartFill",
+    "BankCards": "BankCardFill",
+    "BookmarkSelected": "BookmarkFill",
 }
 
 EXCLUDED_RAW_NAMES: set[str] = {
     "search_surface",
+    "user_surface",
+    "video_content_surface",
+    "fingerprint_face_password_surface",
+}
+
+SECONDARY_RAW_NAME_FIXES: dict[str, str] = {
+    "dense_fog_surface.001": "dense_fog_surface",
+    "blacklist_surface.001": "blacklist_surface",
+    "eye_eye_protection_surface": "eye_protection_surface",
+    "NFC_Link_Surface": "nfc_link_surface",
+}
+
+SECONDARY_BASE_NAME_FIXES: dict[str, str] = {
+    "SpeedPlayBack0Point5x": "SpeedPlayback0Point5x",
+    "Vowifi": "VoWifi",
+    "Esim": "ESim",
+    "QqSpecialCleanup": "QQ",
+    "Su7Ultra": "SU7UltraTrack",
+    "THaptics": "TouchHaptics",
+    "AirQualitySlightlyModeratelyPolluted": "AirQualitySlightlyPolluted",
+    "AirQualityHeavilySeverelyBeyondIndexPolluted": "AirQualityHeavilyPolluted",
+    "FacebookSpecialCleanup": "Facebook",
+    "HelpMorePeopleGetEarthquakeInfo": "GetEarthquakeInfo",
+    "ReportEarthquakeInfoBuildMonitoringNetwork": "ReportEarthquakeInfo",
+    "SwitchSwitchBackground": "SwitchBackground",
+    "PhotographyCircle": "XiaomiCommunity",
+    "Miaobo": "MediaSession",
+    "MutualTransfer": "MiTransfer",
+    "Hd": "HdCalling",
+    "Filter": "ColorFilter",
+    "Image": "AddImage",
+    "Clear": "Backspace",
+    "Delete": "BackspaceFill",
+    "Bookmark": "AddMarkerFill",
+    "Description": "InfoFill",
+    "PhoneCallRound": "AnswerFill",
+}
+
+SECONDARY_EXCLUDED_RAW_NAMES: set[str] = {
+    # Duplicates removed in 7250fe3 and icons removed in 2a7bb9ff
+    "battery_level_surface",
+    "bluetooth_line",
+    "descending_line",
+    "fully_charged_battery_surface",
+    "insert_signature_line",
+    "link_hotspot_line",
+    "low_battery_surface",
+    "miaobo_line",
+    "multiply_line",
+    "privacy_input_mode_surface",
+    "refresh_line",
+    "scan_code_surface",
+    "selfie_surface",
+    "speed_play_back_0.5x_line",
+    "speed_playback_1x_line",
+    "standard_charging_in_progress_surface",
+    "star_line",
+    "starred_line",
+    "stop_line",
+    "swipe_up_surface",
+    # Fill variants removed after the initial import
+    "add_surface",
+    "fast_forward_surface",
+    "list_view_surface",
+    "rewind_surface",
+    "play_line",
 }
 
 EXCLUDED_BASE_NAMES: set[str] = {
     "AddWithCircleBottom",
 }
 
+EXCLUDED_FINAL_NAMES: set[str] = {
+    "Recent",
+}
 
-def to_base_name(raw_name: str) -> str:
-    fixed = RAW_NAME_FIXES.get(raw_name, raw_name)
+FINAL_NAME_FIXES: dict[str, str] = {
+    # Visual mismatches, inverted directions/states, and pairing fixes
+    "MusicAudio": "LocationCheck",
+    "JumpNext": "JumpPrevious",
+    "JumpPrevious": "JumpNext",
+    "OrientationLock": "OrientationLockOff",
+    "OrientationLockOff": "OrientationLock",
+    "NoNetwork1": "WifiOff",
+    "NoNetwork2": "BluetoothSignal",
+    "PauseWithCircle": "PauseCircle",
+    "PauseWithCircleBottom": "StopCircle",
+    "Starred": "Star",
+    "Unstar": "StarFill",
+    "BlacklistFill": "BlocklistFill",
+    "RecordingFill": "RecordingTapeFill",
+    "ScreenRecording": "ScreenCaptureSquare",
+    "ScreenshotScreenRecording": "ScreenRecording",
+    "ScreenCaptureRecording": "Viewfinder",
+    "Close2": "Power",
+    "Power": "PowerBold",
+    "SystemUpdate": "ArrowUp",
+    "Toolbox": "VoiceToolbox",
+    "Universal": "QuillEdit",
+    "IcVerticalDomainNavigation": "Walk",
+    "Carrier": "StoreFill",
+    "MoreContent": "TextT",
+    # Repeated words and spelling fixes
+    "CloudCloudDrive": "Cloud",
+    "NewPhoneNewDevice": "NewDevice",
+    "SnowSnowing": "Snow",
+    "ClippingBoard": "Clipboard",
+    # Numbered disambiguators replaced with descriptive / paired names
+    "Close1": "Close",
+    "Close3": "CloseSquare",
+    "Camera1": "CameraLens",
+    "Camera2": "CameraFill",
+    "TakePhoto": "Camera",
+    "Music1": "Music",
+    "Music2": "MusicNote",
+    "Album1": "SmartAlbum",
+    "Album2": "Album",
+    "Feedback1": "FeedbackFill",
+    "Feedback2": "Feedback",
+    "Repair1": "RepairFill",
+    "Repair2": "Repair",
+    "Remove1": "Export",
+    "Remove2": "RemoveCircle",
+    "Security1": "SecurityBolt",
+    "Security2": "SecurityCheck",
+    "SecurityStatus": "SecurityCheckFill",
+    "Sort1": "Sort",
+    "Sort2": "SwapVertical",
+    "Log1": "Log",
+    "Log2": "LogProfile",
+    "Error1": "ErrorBold",
+    "Error2": "Error",
+    "ExpandMore1": "ExpandMore",
+    "ExpandMore2": "UnfoldMore",
+    "TopSplitScreen1": "TopSplitScreenFill",
+    "TopSplitScreen2": "TopSplitScreen",
+    "BottomSplitScreen1": "BottomSplitScreenFill",
+    "BottomSplitScreen2": "BottomSplitScreen",
+    "LeftSplitScreen1": "LeftSplitScreenFill",
+    "LeftSplitScreen2": "LeftSplitScreen",
+    "RightSplitScreen1": "RightSplitScreenFill",
+    "RightSplitScreen2": "RightSplitScreen",
+    # SIM card and calendar date numbering
+    "Card12": "SimCard1",
+    "Card22": "SimCard2",
+    "Card1SelectedPlus": "SimCard1Plus",
+    "Card2SelectedPlus": "SimCard2Plus",
+    "NoCardSelected": "SimCardUnknown",
+    **{f"Th{day}": f"Calendar{day}" for day in range(1, 32)},
+    # Internal prefixes/suffixes cleanup
+    "MultiSplitScreen": "MultiSplitScreenFill",
+    "IcMultiSplitScreen": "MultiSplitScreen",
+    "IcReference": "ReferenceArrow",
+    "IcSmallWindow": "SmallWindowPortrait",
+    "IcSmallWindowLandscape": "SmallWindowLandscape",
+    "IcSplitScreenHorizontal": "SplitScreenHorizontal",
+    "IcSplitScreenVertical": "SplitScreenVertical",
+    "NaturalGasSensorCategory": "NaturalGasSensor",
+    "SmartLockCategory": "SmartLock",
+    "SmokeSensorCategory": "SmokeSensor",
+    "WaterLeakSensorCategory": "WaterLeakSensor",
+    "PhoneIcon": "PhoneApps",
+    "CheckmarkWithCircleBottom": "CheckCircle",
+    "CreditSelection": "CheckCircleFill",
+    "AddSetCircleBottom": "AddSmall",
+    "CloseSetCircleBottom": "CloseSmall",
+    "ExpandSetCircleBottom": "ExpandSmall",
+    "NextSetCircleBottom": "NextSmall",
+    "SubtractSetCircleBottom": "SubtractSmall",
+    **{f"BatteryNew{pct}Normal": f"Battery{pct}" for pct in range(10, 101, 10)},
+    **{f"BatteryNew{pct}Charging": f"Battery{pct}Charging" for pct in range(10, 101, 10)},
+    # Fill / Line / Selected unification
+    "Battery": "BatteryFill",
+    "BatteryLine": "Battery",
+    "FifthGenerationLine": "Network5G",
+    "FifthGenerationFill": "Network5GFill",
+    "NextLine": "SkipNext",
+    "NextFill": "SkipNextFill",
+    "PreviousLine": "SkipPrevious",
+    "PreviousFill": "SkipPreviousFill",
+    "LikeSelected": "LikeFill",
+    "DislikeSelected": "DislikeFill",
+    "DoNotDisturbModeMoon": "DoNotDisturb",
+    # Casing unification
+    "WiFiAnomaly": "WifiAnomaly",
+    "DualWiFiAcceleration": "DualWifiAcceleration",
+    "Volte": "VoLte",
+    "VolteNoService": "VoLteNoService",
+    "Whatsapp": "WhatsApp",
+    "Xiaoai": "XiaoAi",
+    "XiaoaiMemory": "XiaoAiMemory",
+    "SuperXiaoai": "SuperXiaoAi",
+    "SuperXiaoaiMuted": "SuperXiaoAiMuted",
+    # Concise semantic names
+    "SmallPrecipitationOccurring": "PrecipitationLight",
+    "MainPrecipitationOccurring": "PrecipitationModerate",
+    "MiddlePrecipitationOccurring": "PrecipitationHeavy",
+    "HeavyPrecipitationOccurring": "PrecipitationExtreme",
+    "EvenNumberLicensePlateRestriction": "EvenPlateRestriction",
+    "OddNumberLicensePlateRestriction": "OddPlateRestriction",
+    "PresentPersonalMedicalIdCard": "ShowMedicalIdCard",
+    "InsufficientCloudStorageSpace": "CloudStorageFull",
+    # Outline / Fill pairs unified under X / XFill
+    "UsbDrive": "UsbDriveFill",
+    "UsbDriveBackupRestore": "UsbDrive",
+    "SunProtectionAdvised": "Sun",
+    "DisplayBrightness": "SunFill",
+    "Messages": "MessagesFill",
+    "Reply": "Messages",
+    "AccountsSync": "ContactsFill",
+    "Privacy": "ShowFill",
+    "AppSettings": "SettingsFill",
+    "NotificationReminders": "NotificationsFill",
+    "UsageHelp": "HelpFill",
+    "Waiting": "Clock",
+    "WorldClock": "ClockFill",
+    "MoreSettings": "MoreCircleFill",
+    "SendActivation": "UpdateFill",
+    "FaceId": "SmileFill",
+    "JumpToRecording": "VoiceMessage",
+    "Talkback": "VoiceMessageFill",
+    "FrequentlyUsed": "PinFill",
+    "DeletedApps": "DeleteFill",
+    "Microphone": "MicFill",
+    "Tasks": "TasksFill",
+    "ToDo": "Tasks",
+    "LockScreen": "LockFill",
+    "MyFeedback": "AnnotationFill",
+    "Discount": "TagsFill",
+    "RiskComplaint": "ReportFill",
+    "Printer": "PrintFill",
+    "PrivacyProtectionWatermark": "Shield",
+    "HarassmentBlocking": "ShieldFill",
+    "ContactsCircle": "ContactsCircleFill",
+    "ContactsBook": "ContactsCircle",
+    "Desktop": "Home",
+    "HomeScreen": "HomeFill",
+}
+
+# Hand-authored symbol files not generated from the official TTFs.
+CUSTOM_SYMBOL_FILES: set[str] = {
+    "Font.kt",
+}
+
+
+def to_base_name(
+    raw_name: str,
+    raw_name_fixes: dict[str, str] = RAW_NAME_FIXES,
+    base_name_fixes: dict[str, str] = BASE_NAME_FIXES,
+) -> str:
+    fixed = raw_name_fixes.get(raw_name, raw_name)
     fixed = re.sub(r"(?i)\bwi_fi\b", "wifi", fixed)
     fixed = fixed.replace("wi_fi_", "wifi_").replace("Wi_Fi_", "Wifi_")
     cleaned = fixed.replace(".", "Point")
@@ -130,7 +380,7 @@ def to_base_name(raw_name: str) -> str:
         if name.endswith(suffix) and len(name) > len(suffix):
             name = name[: -len(suffix)]
             break
-    return BASE_NAME_FIXES.get(name, name)
+    return base_name_fixes.get(name, name)
 
 
 def resolve_symbol_names(records: list[GlyphRecord]) -> None:
@@ -153,6 +403,58 @@ def resolve_symbol_names(records: list[GlyphRecord]) -> None:
             final_name = f"{base}{idx}"
         seen.add(final_name)
         rec.kotlin_name = final_name
+
+
+def secondary_style_suffix(raw_name: str) -> str:
+    if raw_name == "focus_mode_line":
+        return ""
+    fixed = SECONDARY_RAW_NAME_FIXES.get(raw_name, raw_name)
+    if re.search(r"_surface$", fixed, re.IGNORECASE):
+        return "Fill"
+    if re.search(r"_line$", fixed, re.IGNORECASE):
+        return "Line"
+    return ""
+
+
+def resolve_secondary_symbol_names(records: list[GlyphRecord], existing_names: set[str]) -> None:
+    """Resolve secondary-font names without touching official property names."""
+    bases = [
+        to_base_name(r.raw_name, SECONDARY_RAW_NAME_FIXES, SECONDARY_BASE_NAME_FIXES)
+        for r in records
+    ]
+    base_counts: dict[str, int] = {}
+    for base in bases:
+        base_counts[base] = base_counts.get(base, 0) + 1
+
+    used = set(existing_names)
+    for rec, base in zip(records, bases):
+        if base_counts[base] == 1 and base not in used:
+            final_name = base
+        else:
+            base_name = base + secondary_style_suffix(rec.raw_name)
+            final_name = base_name
+            idx = 1
+            while final_name in used:
+                final_name = f"{base_name}{idx}"
+                idx += 1
+        used.add(final_name)
+        rec.kotlin_name = final_name
+
+
+def apply_final_name_fixes(records: list[GlyphRecord]) -> list[GlyphRecord]:
+    """Apply post-resolution symbol renames and exclusions, asserting uniqueness."""
+    filtered: list[GlyphRecord] = []
+    seen: set[str] = set()
+    for rec in records:
+        if rec.kotlin_name in EXCLUDED_FINAL_NAMES:
+            continue
+        new_name = FINAL_NAME_FIXES.get(rec.kotlin_name, rec.kotlin_name)
+        if new_name in seen:
+            raise ValueError(f"Duplicate final symbol name '{new_name}' (from '{rec.kotlin_name}')")
+        seen.add(new_name)
+        rec.kotlin_name = new_name
+        filtered.append(rec)
+    return filtered
 
 
 def lower_camel_field(kotlin_name: str) -> str:
@@ -473,7 +775,11 @@ def encode_outline(
     return encode_base91(bytes(buf))
 
 
-def parse_font_records(category: str, path: Path) -> list[GlyphRecord]:
+def parse_font_records(
+    category: str,
+    path: Path,
+    excluded_raw_names: set[str] = EXCLUDED_RAW_NAMES,
+) -> list[GlyphRecord]:
     data = path.read_bytes()
     tables = read_tables(data)
 
@@ -521,7 +827,7 @@ def parse_font_records(category: str, path: Path) -> list[GlyphRecord]:
     records: list[GlyphRecord] = []
     for cp, base_gid in sorted(cp_to_gid.items()):
         raw_name = gid_to_name[base_gid]
-        if raw_name in EXCLUDED_RAW_NAMES:
+        if raw_name in excluded_raw_names:
             continue
         kotlin_name = raw_name
 
@@ -645,30 +951,6 @@ def format_symbol_file(rec: GlyphRecord) -> str:
     )
 
 
-def format_example_catalog(records: list[GlyphRecord]) -> str:
-    sorted_recs = sorted(records, key=lambda r: r.kotlin_name)
-    imports = "\n".join(
-        f"import top.yukonga.miuix.kmp.icon.symbol.{r.kotlin_name}" for r in sorted_recs
-    )
-    entries = "\n".join(f"        MiuixIcons.Symbol.{r.kotlin_name}," for r in sorted_recs)
-    return (
-        "// Copyright 2026, compose-miuix-ui contributors\n"
-        "// SPDX-License-Identifier: Apache-2.0\n"
-        "\n"
-        "package utils\n"
-        "\n"
-        "import top.yukonga.miuix.kmp.icon.MiuixIcons\n"
-        f"{imports}\n"
-        "import top.yukonga.miuix.kmp.symbol.VariableSymbol\n"
-        "\n"
-        "val AllVariableSymbols: List<VariableSymbol> by lazy {\n"
-        "    listOf(\n"
-        f"{entries}\n"
-        "    )\n"
-        "}\n"
-    )
-
-
 def main() -> None:
     parser = argparse.ArgumentParser(description="Generate built-in VariableSymbol Kotlin files.")
     parser.add_argument(
@@ -692,34 +974,60 @@ def main() -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
 
     all_records: list[GlyphRecord] = []
-    for category, filename in FONT_SPECS:
+    secondary_records: list[GlyphRecord] = []
+    for category, filename, naming in FONT_SPECS:
         font_path = args.font_dir / filename
         if not font_path.is_file():
             raise FileNotFoundError(f"Missing expected variable font: {font_path}")
-        recs = parse_font_records(category, font_path)
-        all_records.extend(recs)
+        if naming == "secondary":
+            excluded_raw_names = EXCLUDED_RAW_NAMES | SECONDARY_EXCLUDED_RAW_NAMES
+            raw_name_fixes = SECONDARY_RAW_NAME_FIXES
+            base_name_fixes = SECONDARY_BASE_NAME_FIXES
+        else:
+            excluded_raw_names = EXCLUDED_RAW_NAMES
+            raw_name_fixes = RAW_NAME_FIXES
+            base_name_fixes = BASE_NAME_FIXES
+        recs = parse_font_records(category, font_path, excluded_raw_names)
+        recs = [
+            rec
+            for rec in recs
+            if to_base_name(rec.raw_name, raw_name_fixes, base_name_fixes) not in EXCLUDED_BASE_NAMES
+        ]
+        if naming == "secondary":
+            secondary_records.extend(recs)
+        else:
+            all_records.extend(recs)
         print(f"Parsed {category:8s} ({filename}): {len(recs)} symbols")
-    all_records = [rec for rec in all_records if to_base_name(rec.raw_name) not in EXCLUDED_BASE_NAMES]
 
     resolve_symbol_names(all_records)
+    resolve_secondary_symbol_names(
+        secondary_records,
+        {rec.kotlin_name for rec in all_records},
+    )
+    all_records.extend(secondary_records)
+    all_records = apply_final_name_fixes(all_records)
     expected_files = {f"{rec.kotlin_name}.kt" for rec in all_records}
+    conflicts = sorted(expected_files & CUSTOM_SYMBOL_FILES)
+    if conflicts:
+        raise ValueError(
+            "Official fonts now contain symbols that conflict with CUSTOM_SYMBOL_FILES: "
+            + ", ".join(conflicts)
+        )
     for existing in out_dir.glob("*.kt"):
-        if existing.name not in expected_files:
+        if existing.name not in expected_files and existing.name not in CUSTOM_SYMBOL_FILES:
             existing.unlink()
 
     total_encoded_chars = 0
     for rec in all_records:
         total_encoded_chars += len(rec.encoded_data)
-        (out_dir / f"{rec.kotlin_name}.kt").write_text(format_symbol_file(rec), encoding="utf-8")
-
-    example_catalog = args.repo_root / "example/shared/src/commonMain/kotlin/utils/SymbolIcons.kt"
-    example_catalog.write_text(format_example_catalog(all_records), encoding="utf-8")
+        (out_dir / f"{rec.kotlin_name}.kt").write_text(
+            format_symbol_file(rec), encoding="utf-8", newline="\n"
+        )
 
     print(
         f"Generated {len(all_records)} symbol files in {out_dir}\n"
         f"Total encoded payload: {total_encoded_chars / 1024:.1f} KiB "
-        f"(avg {total_encoded_chars / len(all_records):.0f} chars/icon)\n"
-        f"Updated example catalog: {example_catalog}"
+        f"(avg {total_encoded_chars / len(all_records):.0f} chars/icon)"
     )
 
 

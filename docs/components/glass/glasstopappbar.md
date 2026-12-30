@@ -6,6 +6,8 @@ When `expandable` is enabled and `scrollBehavior` is provided, the background ba
 
 The default band follows the measured title, subtitle and `bottomContent` height. A smooth fade starts 12.dp inside the bottom edge and ends at `bandOverhang` below it. This keeps the lower subtitle area covered while providing a long fading tail without an opaque extension below the bar. The full fade fits inside the background layer even at partial opacity, so it does not suddenly appear when scrolling reaches full opacity. This does not increase foreground layout height. Custom brushes retain their existing stretched-band behavior.
 
+With the default button size, the controls sit at least 12.dp from the window top and align with [GlassNavigationRail](./glassnavigationrail). A custom `buttonSize` changes the space above the button within the bar.
+
 <div style="position: relative; height: 440px; border-radius: 10px; overflow: hidden; border: 1px solid #777;">
     <iframe id="demoIframe" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: none;" src="../../compose/index.html?id=glassTopAppBar" title="Demo" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin"></iframe>
 </div>
@@ -70,6 +72,20 @@ Only the list is recorded into `backdrop`. The glass controls use the bar's back
 - Use `listState.canScrollBackward` for `isContentScrolled`. The scrolled state controls the button material and the background band when the band is independent of collapse progress. The overload without `isContentScrolled` infers the state from `scrollBehavior` or treats content as scrolled when no behavior is provided.
 - Elastic overscroll can also trigger the button material and the scroll-driven band. Bind `overScrollVertical(onOffsetChanged = ...)` before `.nestedScroll(...)`. See [Overscroll](/guide/utils#vertical-overscroll).
 
+### Switching Top Bar Buttons
+
+Supply or remove either alternate slot independently, or use `showAlternateButtons` to switch both together. Custom controls fade with the slot. Each `GlassIconButton` scales between 60% and 100% about its center, with a fade and self-blur. Outgoing buttons stop responding as soon as they begin to exit.
+
+```kotlin
+GlassTopAppBar(
+    title = "Library",
+    navigationIcon = { GlassIconButton(onClick = onBack) { Icon(backIcon, contentDescription = "Back") } },
+    showAlternateButtons = selecting,
+    alternateNavigationIcon = { GlassIconButton(onClick = onClose) { Icon(closeIcon, contentDescription = "Close") } },
+    alternateActions = {},
+)
+```
+
 ## Properties
 
 ### GlassTopAppBar Properties
@@ -96,10 +112,13 @@ These parameters are shared by both overloads:
 | fill | Color | Button fallback fill | GlassTopAppBarDefaults.buttonFill() | No |
 | stroke | EdgeStroke? | Button stroke; null removes it | GlassTopAppBarDefaults.buttonStroke() | No |
 | buttonShadow | GlassShadow? | Button shadow; null removes it | GlassShadows.Regular | No |
-| defaultWindowInsetsPadding | Boolean | Whether to apply horizontal display-cutout and navigation-bar insets; top system-bar insets are always applied | true | No |
+| defaultWindowInsetsPadding | Boolean | Apply horizontal cutout and navigation bar insets and use the rail’s top insets. Top system-bar insets always apply | true | No |
 | titleAlpha | () -> Float | Draw-phase opacity multiplier for compact and large titles and subtitles | { 1f } | No |
 | navigationIcon | @Composable () -> Unit | Leading control slot | {} | No |
 | actions | @Composable RowScope.() -> Unit | Trailing action slot | {} | No |
+| showAlternateButtons | Boolean? | Null switches each side by slot presence. False forces regular buttons | null | No |
+| alternateNavigationIcon | (@Composable () -> Unit)? | Alternate leading slot. Null keeps the regular slot | null | No |
+| alternateActions | (@Composable RowScope.() -> Unit)? | Alternate trailing slot. Null keeps the regular slot. An empty slot hides trailing actions | null | No |
 | bottomContent | @Composable () -> Unit | Content below the titles | {} | No |
 
 The explicit-overlap overload adds one required parameter:
@@ -119,8 +138,11 @@ The explicit-overlap overload adds one required parameter:
 | RampDistance | Dp | Scroll distance for the shadow ramp | 32.dp |
 | TitleBlurRadius | Dp | Title transition blur radius | 8.dp |
 | ButtonSize | Dp | Button diameter | 44.dp |
+| ProgressiveBlurRadius | Dp | Maximum blur radius of the progressive background band | 20.dp |
+| ProgressiveBlurOverhang | Dp | Minimum extension of the progressive background band below the bar | 18.dp |
+| ProgressiveBlurRampDistance | Dp | Scroll distance over which the progressive band fades in | 48.dp |
 | PressedContentAlpha | Float | Content opacity while pressed | 0.6f |
-| BandOverhang | Dp | Band extension below the bar | 10.dp |
+| BandOverhang | Dp | Band extension below the bar (floored to `ProgressiveBlurOverhang` when `progressiveBlur = true`) | 10.dp |
 
 #### Methods
 

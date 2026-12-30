@@ -35,7 +35,6 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -114,18 +113,17 @@ import top.yukonga.miuix.kmp.glass.GlassNavigationRailDefaults
 import top.yukonga.miuix.kmp.glass.GlassNavigationRailState
 import top.yukonga.miuix.kmp.glass.rememberGlassNavigationRailState
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.AppSettings
 import top.yukonga.miuix.kmp.icon.symbol.Book
 import top.yukonga.miuix.kmp.icon.symbol.Custom
 import top.yukonga.miuix.kmp.icon.symbol.DecorationMaintenance
 import top.yukonga.miuix.kmp.icon.symbol.Delete
 import top.yukonga.miuix.kmp.icon.symbol.Edit
-import top.yukonga.miuix.kmp.icon.symbol.HomeScreen
+import top.yukonga.miuix.kmp.icon.symbol.HomeFill
 import top.yukonga.miuix.kmp.icon.symbol.Link
 import top.yukonga.miuix.kmp.icon.symbol.More
 import top.yukonga.miuix.kmp.icon.symbol.Photos
+import top.yukonga.miuix.kmp.icon.symbol.SettingsFill
 import top.yukonga.miuix.kmp.icon.symbol.Wallpaper
-import top.yukonga.miuix.kmp.material.EdgeStroke
 import top.yukonga.miuix.kmp.material.EdgeStrokes
 import top.yukonga.miuix.kmp.material.edgeStroke
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
@@ -150,6 +148,7 @@ import top.yukonga.miuix.kmp.utils.PagerNavigationSpringSpec
 import top.yukonga.miuix.kmp.utils.pagerGestureOverride
 import top.yukonga.miuix.kmp.utils.springAnimateToPage
 import ui.isInDarkTheme
+import ui.rememberSurfaceShape
 import utils.FPSMonitor
 import utils.LocalAppPageInsets
 import utils.LocalTopAppBarCenterObstructionStart
@@ -212,11 +211,11 @@ fun AppContent(
 
     val navigationItems = remember {
         listOf(
-            NavigationItem(UIConstants.PAGE_TITLES[0], MiuixIcons.Symbol.HomeScreen.toImageVector()),
+            NavigationItem(UIConstants.PAGE_TITLES[0], MiuixIcons.Symbol.HomeFill.toImageVector()),
             NavigationItem(UIConstants.PAGE_TITLES[1], MiuixIcons.Symbol.Photos.toImageVector()),
             NavigationItem(UIConstants.PAGE_TITLES[2], MiuixIcons.Symbol.DecorationMaintenance.toImageVector()),
             NavigationItem(UIConstants.PAGE_TITLES[3], MiuixIcons.Symbol.Book.toImageVector()),
-            NavigationItem(UIConstants.PAGE_TITLES[4], MiuixIcons.Symbol.AppSettings.toImageVector()),
+            NavigationItem(UIConstants.PAGE_TITLES[4], MiuixIcons.Symbol.SettingsFill.toImageVector()),
         )
     }
 
@@ -257,6 +256,7 @@ fun AppContent(
     val pageInsets = rememberAppPageInsets(
         hostPadding = padding,
         startAlreadyReserved = hasNavigationRail && !useGlassSidebar,
+        useDefaultBarInsets = !isWideScreen || useGlassSidebar,
         overlayStart = {
             if (useGlassSidebar) {
                 (GlassNavigationRailDefaults.Margin + GlassNavigationRailDefaults.ExpandedWidth) * sidebarState.progress
@@ -264,9 +264,11 @@ fun AppContent(
                 0.dp
             }
         },
-        searchTop = {
+        searchTop = { safeTop ->
             if (useGlassSidebar) {
-                (GlassNavigationRailDefaults.CollapsedTop + GlassNavigationRailDefaults.CollapsedHeight + 4.dp) * (1f - sidebarState.progress)
+                val railInset = (GlassNavigationRailDefaults.MinTopInset - safeTop).coerceAtLeast(0.dp)
+                val capsuleBottom = railInset + GlassNavigationRailDefaults.CollapsedTop + GlassNavigationRailDefaults.CollapsedHeight
+                (capsuleBottom + 4.dp) * (1f - sidebarState.progress)
             } else {
                 0.dp
             }
@@ -607,7 +609,6 @@ private fun PersistentGlassNavigationRail(
         modifier = modifier.windowInsetsPadding(LocalAppPageInsets.current.windowInsets),
         state = state,
         secondaryItems = secondaryItems,
-        defaultWindowInsetsPadding = false,
     )
 }
 
@@ -792,11 +793,8 @@ private fun NavigationBar(
         }
         if (appState.useFloatingNavigationBar) {
             val floatingBarColor = if (blurActive) Color.Transparent else MiuixTheme.colorScheme.surfaceContainer
-            val floatingBarShape = RoundedCornerShape(FloatingToolbarDefaults.CornerRadius)
-            val isDark = isInDarkTheme()
-            val floatingStroke: EdgeStroke = remember(isDark) {
-                if (isDark) EdgeStrokes.MiddleDark else EdgeStrokes.MiddleLight
-            }
+            val floatingBarRadius = FloatingToolbarDefaults.CornerRadius
+            val floatingStroke = if (isInDarkTheme()) EdgeStrokes.MiddleDark else EdgeStrokes.MiddleLight
             Box {
                 when (appState.floatingNavigationBarStyle) {
                     1 -> {
@@ -823,10 +821,11 @@ private fun NavigationBar(
                     else -> {
                         FloatingNavigationBar(
                             modifier = if (blurActive) {
+                                val shape = rememberSurfaceShape(floatingBarRadius)
                                 Modifier
                                     .textureBlur(
                                         backdrop = backdrop,
-                                        shape = floatingBarShape,
+                                        shape = shape,
                                         blurRadius = 25f,
                                         colors = BlurDefaults.blurColors(
                                             blendColors = listOf(
@@ -834,14 +833,12 @@ private fun NavigationBar(
                                             ),
                                         ),
                                     )
-                                    .edgeStroke(
-                                        shape = floatingBarShape,
-                                        stroke = floatingStroke,
-                                    )
+                                    .edgeStroke(shape, floatingStroke)
                             } else {
                                 Modifier
                             },
                             color = floatingBarColor,
+                            cornerRadius = floatingBarRadius,
                             horizontalAlignment = FloatingNavigationBarAlignment.fromInt(appState.floatingNavigationBarPosition)
                                 .toAlignment(),
                         ) {

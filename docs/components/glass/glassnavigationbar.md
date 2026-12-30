@@ -1,6 +1,6 @@
 # GlassNavigationBar
 
-`GlassNavigationBar` is a floating glass navigation bar for top-level destinations. The caller owns selection state and page navigation; an optional trailing action sits outside the capsule.
+`GlassNavigationBar` is a floating bar for top-level destinations. The caller manages selection and navigation.
 
 <div style="position: relative; height: 320px; border-radius: 10px; overflow: hidden; border: 1px solid #777;">
     <iframe id="demoIframe" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: none;" src="../../compose/index.html?id=glassNavigationBar" title="Demo" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin"></iframe>
@@ -20,9 +20,7 @@ import top.yukonga.miuix.kmp.glass.GlassNavigationItem
 
 ## Basic Usage
 
-Keep the navigation bar and trailing action outside the backdrop recording. Pass `backdrop = null` to use the theme's `surfaceContainer` fill instead of background sampling.
-
-`homeIcon` and `libraryIcon` are page-provided `ImageVector` icons:
+Pass `backdrop = null` to use the theme's `surfaceContainer` fill.
 
 ```kotlin
 var selectedIndex by remember { mutableIntStateOf(0) }
@@ -40,23 +38,28 @@ GlassNavigationBar(
 )
 ```
 
-Destinations share the available width. Labels allow two lines. Pressing and dragging only preview the indicator; `onSelect` fires once with the final destination on release. The indicator settles to the `selectedIndex` committed by the caller, including after an external selection change. Cancellation restores the current selection without a callback. Keyboard and accessibility activation still select immediately. Provide `contentDescription` for icon-only items.
+Items share the width and labels can wrap to two lines. Dragging previews a destination and commits it on release. Cancellation restores the caller's selection. Keyboard and accessibility actions select immediately. Add a `contentDescription` to icon-only items.
 
-## Component States
+A fully hidden bar waits 100 ms before returning when `visible` becomes true. If it is still leaving, it reverses from its current scale.
 
-### Visibility
+## Contextual actions
+
+Use `GlassActionBar` for momentary actions. It centers itself in the bottom slot and can be used with side or top navigation.
 
 ```kotlin
-GlassNavigationBar(
-    items = items,
-    selectedIndex = selectedIndex,
-    onSelect = { selectedIndex = it },
+import top.yukonga.miuix.kmp.glass.GlassActionBar
+
+GlassActionBar(
+    items = actions,
+    onAction = { index -> performAction(index) },
     backdrop = backdrop,
-    visible = showNavigation,
+    visible = showActions,
 )
 ```
 
-Use `visible` to show or hide the group. `alpha` controls material opacity.
+Use `enterDelayMillis = 100L` when the action bar replaces a navigation bar that is animating out. Standalone action bars show without an added delay. The height, icon, label and highlight use the navigation bar defaults. The capsule is limited to 82 dp per action plus its two 8 dp insets. The entire capsule is capped at 344 dp.
+
+`onAction` receives the activated item's index. `defaultWindowInsetsPadding` is enabled by default. Use `style`, `alpha`, `stroke`, and `material` to customize the glass surface.
 
 ## Properties
 
@@ -67,22 +70,43 @@ Use `visible` to show or hide the group. `alpha` controls material opacity.
 | items | List\<GlassNavigationItem> | Ordered destinations | - | Yes |
 | selectedIndex | Int | Current destination index | - | Yes |
 | onSelect | (Int) -> Unit | Callback for pointer, keyboard and accessibility selection | - | Yes |
-| backdrop | Backdrop? | Background sampling source; null uses a solid theme fill | - | Yes |
+| backdrop | Backdrop? | Background sampling source or null for the theme fill | - | Yes |
 | modifier | Modifier | Modifier applied to the capsule and action group | Modifier | No |
-| defaultWindowInsetsPadding | Boolean | Apply default window insets padding | true | No |
+| defaultWindowInsetsPadding | Boolean | Apply window insets and a corner-based bottom gap, see [Window Insets](#window-insets) | true | No |
 | style | GlassStyle | Rendering style | GlassDefaults.Style | No |
-| shape | GlassShape | Capsule shape | GlassShape(CornerSize(50), CornerSize(50), CornerSize(50), CornerSize(50)) | No |
+| shape | GlassShape | Bar silhouette with corners resolved against the current squircle setting | GlassNavigationBarDefaults.shape() | No |
 | alpha | Float | Capsule material opacity multiplier | 1f | No |
 | visible | Boolean | Target visibility of the whole group | true | No |
-| stroke | EdgeStroke? | Capsule stroke; null removes it | GlassNavigationBarDefaults.stroke() | No |
-| shadow | GlassShadow? | Capsule shadow; null removes it | GlassShadows.Float | No |
+| stroke | EdgeStroke? | Optional rim stroke | GlassNavigationBarDefaults.stroke() | No |
+| shadow | GlassShadow? | Optional capsule shadow | GlassShadows.Float | No |
 | height | Dp | Minimum capsule height | GlassNavigationBarDefaults.Height | No |
-| material | GlassMaterial? | Capsule body; null omits explicit material layers | GlassNavigationBarDefaults.material() | No |
+| material | GlassMaterial? | Capsule body. Null uses the blurred backdrop as the body | GlassNavigationBarDefaults.material() | No |
 | indicatorColor | Color | Resting indicator fill | GlassNavigationBarDefaults.indicatorColor() | No |
 | indicatorPressedColor | Color | Pressed indicator fill | GlassNavigationBarDefaults.indicatorPressedColor() | No |
-| selectedColor | Color | Selected icon and label tint | MiuixTheme.colorScheme.onBackground | No |
+| selectedColor | Color | Selected icon and label tint | `primary` in dynamic themes, otherwise `onBackground` | No |
 | unselectedColor | Color | Unselected icon and label tint | MiuixTheme.colorScheme.onBackground | No |
-| trailingAction | (@Composable () -> Unit)? | Independent action outside the capsule; adding or removing it animates scale, opacity, capsule width and spacing | null | No |
+| capsuleMaxWidth | Dp | Maximum capsule width, excluding the trailing action and gap | Dp.Unspecified | No |
+| trailingAction | (@Composable () -> Unit)? | Independent action outside the capsule. It scales between 0% and 100% around its center, fading and blurring as the capsule adjusts. | null | No |
+
+### GlassActionBar Properties {#glassactionbar}
+
+| Property | Type | Description | Default | Required |
+| --- | --- | --- | --- | --- |
+| items | `List<GlassNavigationItem>` | Actions | - | Yes |
+| onAction | (Int) -> Unit | Activated action index | - | Yes |
+| backdrop | Backdrop? | Sampling source | - | Yes |
+| modifier | Modifier | Outer container | Modifier | No |
+| visible | Boolean | Target visibility | true | No |
+| defaultWindowInsetsPadding | Boolean | Platform insets | true | No |
+| enterDelayMillis | Long | Delay from fully hidden | 0L | No |
+| style | GlassStyle | Glass style | GlassDefaults.Style | No |
+| alpha | Float | Surface opacity | 1f | No |
+| stroke | EdgeStroke? | Capsule stroke | GlassNavigationBarDefaults.stroke() | No |
+| material | GlassMaterial? | Optional body material | GlassNavigationBarDefaults.material() | No |
+| shadow | GlassShadow? | Outer shadow | GlassShadows.Float | No |
+| height | Dp | Minimum height | GlassNavigationBarDefaults.Height | No |
+| contentColor | Color | Icon and label tint | MiuixTheme.colorScheme.onBackground | No |
+| indicatorColor | Color | Pressed fill | GlassNavigationBarDefaults.indicatorPressedColor() | No |
 
 ### GlassNavigationItem Properties {#glassnavigationitem}
 
@@ -99,6 +123,8 @@ Use `visible` to show or hide the group. `alpha` controls material opacity.
 
 | Constant Name | Type | Description | Default Value |
 | --- | --- | --- | --- |
+| MaxItemWidth | Dp | Item width limit | 82.dp |
+| MaxWidth | Dp | Capsule width limit | 344.dp |
 | Height | Dp | Minimum capsule height | 54.dp |
 | ActionSpacing | Dp | Capsule-to-action gap | 12.dp |
 | IconSize | Dp | Destination icon size | 25.dp |
@@ -115,12 +141,22 @@ Use `visible` to show or hide the group. `alpha` controls material opacity.
 
 | Method Name | Return Type | Description |
 | --- | --- | --- |
-| material() | GlassMaterial | Theme-selected `GlassMaterials.puredThinGlass` |
-| stroke() | EdgeStroke | `GlassEdgeStrokes.MiddleLight` in light mode; `MiddleDark` in dark mode |
-| indicatorColor() | Color | Black at 0.06 alpha in light mode; white at 0.12 alpha in dark mode |
-| indicatorPressedColor() | Color | Black at 0.16 alpha in light mode; white at 0.26 alpha in dark mode |
+| maxWidth(itemCount) | Dp | Capsule limit including side padding. Negative counts are treated as zero. |
+| shape() | GlassShape | Capsule that follows `isSquircleEnabled()` |
+| material() | GlassMaterial | Theme-selected `puredThinGlass` with a surface tint in dynamic themes |
+| stroke() | EdgeStroke | Theme-selected `MiddleLight` or `MiddleDark` stroke |
+| indicatorColor() | Color | Theme indicator tint at 0.06 alpha in light mode or 0.12 in dark mode |
+| indicatorPressedColor() | Color | Same tint at 0.16 alpha in light mode or 0.26 in dark mode |
+
+The indicator tint is `primary` in dynamic themes, black in light mode, or white in dark mode.
 
 ## Advanced Usage
+
+### Window Insets
+
+With `defaultWindowInsetsPadding = true` (the default), the bar group keeps a bottom gap equal to the larger of the system bottom inset and a minimum gap of `(R × 0.38).coerceIn(12.dp, 28.dp)`, where `R` is the screen corner radius, the same rule as `FloatingNavigationBar`. When `R` is unknown or 0 (all platforms except Android), the minimum gap is 21.dp. On iOS the bar instead extends 13.dp into the home-indicator inset, keeping at least 21.dp from the bottom edge to match native tab bars.
+
+Set `defaultWindowInsetsPadding = false` to handle insets yourself.
 
 ### Independent Trailing Action
 

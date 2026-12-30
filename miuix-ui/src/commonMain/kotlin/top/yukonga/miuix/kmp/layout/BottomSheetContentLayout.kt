@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -49,7 +48,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -91,6 +89,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.overlay.OverlayBottomSheet
+import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.theme.LocalDismissState
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -108,7 +107,6 @@ internal val LocalBottomSheetNestedScrollConnection = staticCompositionLocalOf<B
 /**
  * Shared overlay-hosted bottom sheet layout supporting an overlaid header over scrollable content.
  */
-@Suppress("ktlint:compose:modifier-not-used-at-root")
 @Composable
 fun BottomSheetOverlayLayout(
     show: Boolean,
@@ -278,28 +276,34 @@ internal fun BottomSheetContentLayout(
             internalVisible.value = true
             dragOffsetY.snapTo(0f)
             dimAlpha.floatValue = 1f
-            launch { dimProgress.animateTo(1f, motionAtStart.dimEnterSpec()) }
+            launch { dimProgress.animateTo(1f, SheetDimEnterSpec) }
             animationProgress.animateTo(
                 targetValue = 1f,
-                animationSpec = motionAtStart.slideSpec(),
+                animationSpec = SheetSlideSpec,
             )
         } else {
             if (!internalVisible.value) return@LaunchedEffect
             val sheetHeight = sheetHeightPx.intValue.toFloat()
             val containerHeight = with(density) { windowInfo.containerDpSize.height.toPx() }
             val oneDpPx = with(density) { 1.dp.toPx() }
-            val slideSpec = motionAtStart.slideSpec()
+            // The settle spring can cross zero while the sheet is still visible.
+            val offScreenThreshold = if (sheetHeight > 0f) sheetHeight else containerHeight
+            val draggedOffScreen = offScreenThreshold > 0f && dragOffsetY.value >= offScreenThreshold
+            if (!draggedOffScreen && dragOffsetY.value > 0f) {
+                dragOffsetY.stop()
+            }
             val offScreenTarget = if (sheetHeight > 0f && containerHeight > 0f) {
                 val distance = if (motionAtStart.isGlass) sheetHeight else containerHeight
-                ((distance - (sheetHeight - oneDpPx).coerceAtLeast(0f)) / distance).coerceIn(0f, 1f)
+                val remainingTravel = (sheetHeight - dragOffsetY.value.coerceAtLeast(0f) - oneDpPx).coerceAtLeast(0f)
+                ((distance - remainingTravel) / distance).coerceIn(0f, 1f)
             } else {
                 null
             }
-            val exitMs = if (dragOffsetY.value > 0f) {
+            val exitMs = if (draggedOffScreen) {
                 0
             } else if (offScreenTarget != null) {
                 findExitThresholdMillis(
-                    animationSpec = slideSpec,
+                    animationSpec = SheetSlideSpec,
                     initialValue = animationProgress.value,
                     targetThreshold = offScreenTarget,
                     initialVelocity = animationProgress.velocity,
@@ -308,14 +312,13 @@ internal fun BottomSheetContentLayout(
                 null
             }
             val dimJob = launch { dimProgress.animateTo(0f, motionAtStart.dimExitSpec(exitMs)) }
-            if (dragOffsetY.value > 0f) {
-                // Sheet already dragged off-screen — snap immediately
+            if (draggedOffScreen) {
                 animationProgress.snapTo(0f)
             } else if (offScreenTarget != null) {
                 val slideJob = launch {
                     animationProgress.animateTo(
                         targetValue = 0f,
-                        animationSpec = slideSpec,
+                        animationSpec = SheetSlideSpec,
                     )
                 }
                 snapshotFlow { animationProgress.value <= offScreenTarget }.first { it }
@@ -325,7 +328,7 @@ internal fun BottomSheetContentLayout(
                 // Sheet was never measured — animate normally
                 animationProgress.animateTo(
                     targetValue = 0f,
-                    animationSpec = slideSpec,
+                    animationSpec = SheetSlideSpec,
                 )
             }
             dimJob.cancel()
@@ -525,7 +528,6 @@ internal fun BottomSheetContentLayout(
     }
 }
 
-@Suppress("ktlint:compose:modifier-not-used-at-root")
 @Composable
 internal fun BottomSheetContent(
     title: String?,
@@ -1197,7 +1199,6 @@ private fun DragHandleArea(
     val isPressing = remember { mutableFloatStateOf(0f) }
     val pressScale = remember { Animatable(1f) }
     val pressWidth = remember { Animatable(45f) }
-    val handleShape = remember { RoundedCornerShape(2.dp) }
 
     Box(
         modifier = Modifier
@@ -1261,7 +1262,7 @@ private fun DragHandleArea(
                 .graphicsLayer {
                     scaleY = pressScale.value
                 }
-                .clip(handleShape)
+                .squircleClip(2.dp)
                 .drawBehind {
                     val handleAlpha = lerp(0.2f, 0.35f, isPressing.floatValue)
                     drawRect(dragHandleColor.copy(alpha = handleAlpha))
